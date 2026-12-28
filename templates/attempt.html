@@ -1,17 +1,20 @@
 {% extends "base.html" %}
-{% block title %}Results · Musifier{% endblock %}
+{% block title %}{{ attempt.title }} · {{ project.title }} · Musifier{% endblock %}
+{% import "_rename.html" as rename %}
 {% block body %}
-<h1>Results</h1>
+{% set here = "/projects/%d/attempts/%d" | format(project.id, attempt.id) %}
+<p class="crumb"><a href="/">Projects</a> / <a href="/projects/{{ project.id }}">{{ project.title }}</a></p>
+{{ rename.title(attempt.title, here ~ "/rename", "attempt", empty_ok=true) }}
+<p class="lead">{{ attempt.created_at | when }}</p>
 <div class="actions top">
-  <a class="button" href="/">&larr; Compare another</a>
-  <a class="button small push-right" href="/settings">Advanced settings</a>
+  <a class="button" href="/projects/{{ project.id }}">&larr; Back to project</a>
 </div>
 
 {% set c = comparison %}
 <div class="card">
   <div class="card-head">
     <h2>Final score</h2>
-    <a class="button small" href="/settings">Change</a>
+    <a class="button small" href="/settings?next={{ here }}">Change</a>
   </div>
   <div class="score">{{ "%.0f" | format(100 * score) }}%</div>
   <p class="lead">
@@ -81,23 +84,26 @@
   </details>
 </div>
 
-{% for r in results %}
+{% for label, rec in recordings %}
 <div class="card">
-  <h2>{{ r.label }}</h2>
-  <p class="lead">{{ r.filename }}</p>
+  <h2>{{ label }}</h2>
+  <p class="lead">{{ rec.filename }}</p>
+  {% if rec.has_audio %}<audio controls preload="none" src="/recordings/{{ rec.id }}/audio"></audio>{% endif %}
   <div class="stats">
-    <div><span>notes found</span><b>{{ r.result.notes | length }}</b></div>
-    <div><span>audio length</span><b>{{ "%.0f" | format(r.result.audio_length) }} s</b></div>
-    <div><span>transcribed in</span><b>{{ "%.1f" | format(r.result.seconds_taken) }} s</b></div>
-    <div><span>silence removed</span><b>{{ "%.1f" | format(r.result.silence_start) }} s start, {{ "%.1f" | format(r.result.silence_end) }} s end</b></div>
+    <div><span>notes found</span><b>{{ rec.notes | length }}</b></div>
+    <div><span>length</span><b>{{ "%.0f" | format(rec.audio_length) }} s</b></div>
+    {% if rec.has_audio %}
+    <div><span>transcribed in</span><b>{{ "%.1f" | format(rec.seconds_taken) }} s</b></div>
+    <div><span>silence removed</span><b>{{ "%.1f" | format(rec.silence_start) }} s start, {{ "%.1f" | format(rec.silence_end) }} s end</b></div>
+    {% endif %}
   </div>
-  <a class="button" href="{{ r.midi_url }}">Download MIDI</a>
+  <a class="button small" href="/recordings/{{ rec.id }}/midi">Download MIDI</a>
   <details>
     <summary>Show all notes</summary>
     <div class="table-wrap"><table>
       <thead><tr><th>start (s)</th><th>length (s)</th><th>note</th><th>MIDI</th><th>loudness</th></tr></thead>
       <tbody>
-      {% for n in r.result.notes %}
+      {% for n in rec.notes %}
         <tr><td>{{ "%.2f" | format(n.start) }}</td><td>{{ "%.2f" | format(n.length) }}</td><td>{{ n.name }}</td><td>{{ n.pitch }}</td><td>{{ "%.2f" | format(n.loudness) }}</td></tr>
       {% endfor %}
       </tbody>
@@ -105,5 +111,8 @@
   </details>
 </div>
 {% endfor %}
-<p class="hint">Job {{ job }}</p>
+<form class="footer-actions end" action="{{ here }}/delete" method="post"
+      onsubmit="return confirm('Delete this attempt and its recording? This cannot be undone.')">
+  <button type="submit" class="small danger">Delete attempt</button>
+</form>
 {% endblock %}

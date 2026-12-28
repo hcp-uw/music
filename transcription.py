@@ -21,6 +21,8 @@ import numpy as np  # noqa: E402
 import pretty_midi  # noqa: E402
 import soundfile as sf  # noqa: E402
 
+MIDI_SUFFIXES = {".mid", ".midi"}
+
 _model = None
 
 
@@ -130,12 +132,28 @@ def trim_silence(wav: Path) -> tuple[Path, float, float, float]:
     return out, start, total - end, end - start
 
 
+def read_midi(path: Path, midi_path: Path) -> Transcription:
+    """Take the notes straight from a MIDI file; there is nothing to transcribe. Drums are left out."""
+    midi = pretty_midi.PrettyMIDI(str(path))
+    notes = sorted(
+        (Note(n.start, n.end, n.pitch, n.velocity / 127) for i in midi.instruments if not i.is_drum for n in i.notes),
+        key=lambda n: n.start,
+    )
+    if path != midi_path:
+        shutil.copyfile(path, midi_path)
+    return Transcription(notes, midi_path, 0.0, max((n.end for n in notes), default=0.0), 0.0, 0.0)
+
+
 def transcribe(audio_path: Path, midi_path: Path) -> Transcription:
     """Run Basic Pitch on audio_path, write a MIDI file to midi_path, return the notes.
+
+    A MIDI file is read directly instead.
 
     Silence at the beginning and end is removed first, so note times count from the
     first sound, not from the start of the file.
     """
+    if audio_path.suffix.lower() in MIDI_SUFFIXES:
+        return read_midi(audio_path, midi_path)
     wav = to_wav(audio_path)
     wav, silence_start, silence_end, audio_length = trim_silence(wav)
 

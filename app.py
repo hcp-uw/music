@@ -1,4 +1,4 @@
-"""A small website: upload two recordings, get a score and the notes and MIDI for each.
+"""The website: projects (one song each, with a reference recording) and saved attempts.
 
 Run it with:
     .venv/bin/python app.py
@@ -8,25 +8,28 @@ then open http://127.0.0.1:8000
 import os
 import secrets
 import uuid
+from collections import OrderedDict
+from dataclasses import astuple, dataclass
+from datetime import datetime
 from pathlib import Path
 
 from flask import Flask, abort, redirect, render_template, request, send_from_directory, session, url_for
 from werkzeug.utils import secure_filename
 
-from comparison import compare
-from scoring import Settings, final_score
-from timing import describe_tempo, measure_timing
-from transcription import get_model, transcribe
+from comparison import Comparison, compare
+from scoring import Part, Settings, final_score
+from storage import Attempt, Recording, Store, User, clean_title
+from timing import Timing, describe_tempo, measure_timing
+from transcription import MIDI_SUFFIXES, get_model, transcribe
 
 ROOT = Path(__file__).resolve().parent
-UPLOADS = ROOT / "uploads"  # one folder per job; ignored by git
-UPLOADS.mkdir(exist_ok=True)
+DATA = ROOT / "data"  # database and recordings; ignored by git
 
-# Each recording the user uploads: form field name, label shown on the page.
-RECORDINGS = [
-    ("student", "Your recording"),
-    ("reference", "Ideal pianist's recording"),
-]
+# Recordings are stored and played back under the name they came with, so only
+# take file types that are audio, or MIDI.
+AUDIO_SUFFIXES = {".wav", ".m4a", ".mp3", ".aiff", ".aif", ".flac", ".ogg", ".oga", ".webm", ".mp4", ".caf"}
+
+MAX_CACHED_RESULTS = 256
 
 
 def secret_key() -> str:
@@ -39,100 +42,283 @@ def secret_key() -> str:
     return f.read_text().strip()
 
 
-app = Flask(__name__)
-app.secret_key = secret_key()
-app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024  # 200 MB per request
+class UploadError(Exception):
+    """Something the user can fix about the recording they sent. The message is shown on the page."""
 
 
-def current_settings() -> Settings:
-    """Settings live in the browser cookie until there are accounts."""
-    return Settings.from_dict(session.get("settings", {}))
+@dataclass
+class Result:
+    """One attempt scored against its project's reference with one set of settings."""
+    comparison: Comparison
+    timing: Timing
+    score: float
+    parts: list[Part]
+    fell_back: bool
 
 
-@app.get("/")
-def index():
-    return render_template("index.html", recordings=RECORDINGS, settings=current_settings())
+def safe_next(target: str | None) -> str | None:
+    """Only follow a "next" link that stays on this site."""
+    if target and target.startswith("/") and not target.startswith("//") and "\\" not in target:
+        return target
+    return None
 
 
-@app.get("/settings")
-def settings_page():
-    return render_template("settings.html", s=current_settings())
+def when(iso: str | None) -> str:
+    """A stored timestamp as, for example, "28 Dec 2026, 14:05"."""
+    if not iso:
+        return ""
+    d = datetime.fromisoformat(iso)
+    return f"{d.day} {d:%b %Y, %H:%M}"
 
 
-@app.post("/settings")
-def save_settings():
-    form = request.form
-    s = Settings.from_dict(
-        {
-            "include_notes": "include_notes" in form,
-            "include_rhythm": "include_rhythm" in form,
-            "include_tempo": "include_tempo" in form,
-            "octave_ok": "octave_ok" in form,
-            "rhythm_tolerance_ms": form.get("rhythm_tolerance_ms"),
-            "min_loudness": form.get("min_loudness"),
-        }
-    )
-    session["settings"] = s.to_dict()
-    return redirect(url_for("index"))
+def create_app(data_dir: Path | None = None, transcribe_fn=transcribe, secret: str | None = None) -> Flask:
+    """Build the site. Tests pass their own folder and a stand-in for the transcriber."""
+    app = Flask(__name__)
+    app.secret_key = secret or secret_key()
+    app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024  # 200 MB per request
+    app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    app.jinja_env.filters["when"] = when
 
+    store = Store(data_dir or DATA)
+    app.store = store
+    cache: OrderedDict[tuple, Result] = OrderedDict()
 
-@app.get("/settings/reset")
-def reset_settings():
-    session.pop("settings", None)
-    return redirect(url_for("settings_page"))
+    def current_user() -> User:
+        """The one place that says who is using the site.
 
+        Until sign-in exists, everyone is the built-in local user. Every page and
+        download goes through this, so adding sign-in means changing only here.
+        """
+        return store.local_user()
 
-@app.post("/transcribe")
-def do_transcribe():
-    s = current_settings()
-    job = uuid.uuid4().hex[:8]
-    folder = UPLOADS / job
-    folder.mkdir()
+    def current_settings() -> Settings:
+        """Settings live in the browser cookie until there are accounts."""
+        return Settings.from_dict(session.get("settings", {}))
 
-    results = {}
-    for field, label in RECORDINGS:
+    def save_recording(user: User, field: str, label: str) -> int:
+        """Store the uploaded file in form field `field`, transcribe it, and return the recording's id."""
         upload = request.files.get(field)
         if upload is None or not upload.filename:
-            abort(400, f"Please choose a file for: {label}")
+            raise UploadError(f"Please record or choose a file for {label}.")
         suffix = Path(secure_filename(upload.filename)).suffix.lower() or ".wav"
-        audio_path = folder / f"{field}{suffix}"
+        if suffix in MIDI_SUFFIXES:
+            suffix = ".mid"   # the upload is then also the MIDI file we keep
+        elif suffix not in AUDIO_SUFFIXES:
+            raise UploadError(f"{upload.filename} is not a kind of file this site can read. Use WAV, M4A, MP3, AIFF or MIDI.")
+        name = uuid.uuid4().hex
+        audio_path, midi_path = store.files / f"{name}{suffix}", store.files / f"{name}.mid"
         upload.save(audio_path)
-
         try:
-            result = transcribe(audio_path, folder / f"{field}.mid")
-        except Exception as exc:  # unreadable file, unsupported format, etc.
-            abort(400, f"Could not transcribe {label} ({upload.filename}): {exc}")
+            t = transcribe_fn(audio_path, midi_path)
+        except Exception:  # unreadable file, unsupported format, etc.
+            app.logger.exception("Could not transcribe %s", audio_path.name)   # details stay in the server log
+            audio_path.unlink(missing_ok=True)
+            midi_path.unlink(missing_ok=True)
+            raise UploadError(f"Could not read {label} ({upload.filename}). It may be damaged, or not a real recording.")
+        return store.add_recording(user.id, upload.filename, audio_path.name, midi_path.name, t.notes,
+                                   t.audio_length, t.seconds_taken, t.silence_start, t.silence_end)
 
-        results[field] = {
-            "label": label,
-            "filename": upload.filename,
-            "midi_url": f"/uploads/{job}/{field}.mid",
-            "result": result,
+    def result_for(reference: Recording, attempt_recording: Recording, s: Settings) -> Result:
+        """Score an attempt against the reference. Lining up two long takes is slow, so results are remembered.
+
+        Recordings never change once saved, so the pair of ids plus the settings is
+        enough to know a remembered result is still right. The memory is emptied
+        when the site restarts, which is also when the scoring code can change.
+        """
+        key = (reference.id, attempt_recording.id, astuple(s))
+        if key in cache:
+            cache.move_to_end(key)
+            return cache[key]
+        c = compare(reference.notes, attempt_recording.notes, s.min_loudness, s.octave_ok)
+        t = measure_timing(c, s.rhythm_tolerance)
+        score, parts, fell_back = final_score(c, t, s)
+        cache[key] = Result(c, t, score, parts, fell_back)
+        if len(cache) > MAX_CACHED_RESULTS:
+            cache.popitem(last=False)
+        return cache[key]
+
+    def project_or_404(user: User, project_id: int):
+        project = store.get_project(user.id, project_id)
+        if project is None:
+            abort(404)
+        return project
+
+    def attempt_or_404(user: User, project_id: int, attempt_id: int) -> Attempt:
+        attempt = store.get_attempt(user.id, project_id, attempt_id)
+        if attempt is None:
+            abort(404)
+        return attempt
+
+    def make_overview(rows: list[tuple[Attempt, Result]]) -> dict | None:
+        """Best, latest and improvement for the top of the project page. Rows are newest first.
+
+        Improvement is the latest score minus the first, in the whole percents shown on the
+        page so that the sums add up. All scores use the current settings.
+        """
+        if not rows:
+            return None
+        scored = [(a, round(100 * r.score)) for a, r in rows]
+        (latest, latest_score), (first, first_score) = scored[0], scored[-1]
+        best, _ = max(rows, key=lambda row: row[1].score)
+        best_score = max(score for _, score in scored)
+        return {
+            "best": best_score, "best_title": best.title,
+            "latest_is_best": latest_score == best_score,   # then the page shows one figure, not the same one twice
+            "latest": latest_score, "latest_title": latest.title,
+            "change": latest_score - first_score if len(rows) > 1 else None, "first_title": first.title,
         }
 
-    comparison = compare(results["reference"]["result"].notes, results["student"]["result"].notes,
-                         s.min_loudness, s.octave_ok)
-    timing = measure_timing(comparison, s.rhythm_tolerance)
-    score, parts, fell_back = final_score(comparison, timing, s)
-    return render_template(
-        "result.html",
-        job=job,
-        results=[results[f] for f, _ in RECORDINGS],
-        comparison=comparison,
-        timing=timing,
-        tempo_text=describe_tempo(timing.tempo_percent),
-        settings=s,
-        score=score,
-        parts=parts,
-        fell_back=fell_back,
-    )
+    def project_page(user: User, project, error: str | None = None, status: int = 200):
+        s = current_settings()
+        reference = store.get_recording(user.id, project.reference_id)
+        rows = []
+        for a in store.list_attempts(user.id, project.id):
+            rows.append((a, result_for(reference, store.get_recording(user.id, a.recording_id), s)))
+        best = max((r.score for _, r in rows), default=None)
+        return render_template("project.html", project=project, reference=reference, rows=rows, best=best, overview=make_overview(rows),
+                               settings=s, error=error), status
 
+    # projects
 
-@app.get("/uploads/<job>/<name>")
-def download(job: str, name: str):
-    return send_from_directory(UPLOADS / job, name, as_attachment=True)
+    @app.get("/")
+    def index():
+        return render_template("index.html", projects=store.list_projects(current_user().id))
+
+    @app.get("/projects/new")
+    def new_project():
+        return render_template("project_new.html", title="", error=None)
+
+    @app.post("/projects")
+    def create_project():
+        user = current_user()
+        title = clean_title(request.form.get("title"))
+        try:
+            if not title:
+                raise UploadError("Please give the project a title.")
+            reference_id = save_recording(user, "reference", "the reference recording")
+            if not store.get_recording(user.id, reference_id).notes:
+                store.discard_recording(user.id, reference_id)
+                raise UploadError("No notes were found in the reference recording. Please try another one.")
+        except UploadError as exc:
+            return render_template("project_new.html", title=title, error=str(exc)), 400
+        return redirect(url_for("show_project", project_id=store.create_project(user.id, title, reference_id)))
+
+    @app.get("/projects/<int:project_id>")
+    def show_project(project_id: int):
+        user = current_user()
+        return project_page(user, project_or_404(user, project_id))
+
+    @app.post("/projects/<int:project_id>/rename")
+    def rename_project(project_id: int):
+        user = current_user()
+        project_or_404(user, project_id)
+        title = clean_title(request.form.get("title"))
+        if title:  # an empty title keeps the old one
+            store.rename_project(user.id, project_id, title)
+        return redirect(url_for("show_project", project_id=project_id))
+
+    @app.post("/projects/<int:project_id>/delete")
+    def delete_project(project_id: int):
+        user = current_user()
+        project_or_404(user, project_id)
+        store.delete_project(user.id, project_id)
+        return redirect(url_for("index"))
+
+    # attempts
+
+    @app.post("/projects/<int:project_id>/attempts")
+    def create_attempt(project_id: int):
+        user = current_user()
+        project = project_or_404(user, project_id)
+        try:
+            recording_id = save_recording(user, "student", "your recording")
+        except UploadError as exc:
+            return project_page(user, project, error=str(exc), status=400)
+        attempt = store.add_attempt(user.id, project_id, recording_id)
+        return redirect(url_for("show_attempt", project_id=project_id, attempt_id=attempt.id))
+
+    @app.get("/projects/<int:project_id>/attempts/<int:attempt_id>")
+    def show_attempt(project_id: int, attempt_id: int):
+        user = current_user()
+        project = project_or_404(user, project_id)
+        attempt = attempt_or_404(user, project_id, attempt_id)
+        s = current_settings()
+        reference = store.get_recording(user.id, project.reference_id)
+        recording = store.get_recording(user.id, attempt.recording_id)
+        r = result_for(reference, recording, s)
+        return render_template(
+            "attempt.html",
+            project=project,
+            attempt=attempt,
+            recordings=[("Your recording", recording), ("Reference recording", reference)],
+            comparison=r.comparison,
+            timing=r.timing,
+            tempo_text=describe_tempo(r.timing.tempo_percent),
+            settings=s,
+            score=r.score,
+            parts=r.parts,
+            fell_back=r.fell_back,
+        )
+
+    @app.post("/projects/<int:project_id>/attempts/<int:attempt_id>/rename")
+    def rename_attempt(project_id: int, attempt_id: int):
+        user = current_user()
+        attempt_or_404(user, project_id, attempt_id)
+        store.rename_attempt(user.id, project_id, attempt_id, clean_title(request.form.get("title")))
+        return redirect(url_for("show_attempt", project_id=project_id, attempt_id=attempt_id))
+
+    @app.post("/projects/<int:project_id>/attempts/<int:attempt_id>/delete")
+    def delete_attempt(project_id: int, attempt_id: int):
+        user = current_user()
+        attempt_or_404(user, project_id, attempt_id)
+        store.delete_attempt(user.id, project_id, attempt_id)
+        return redirect(url_for("show_project", project_id=project_id))
+
+    # recordings
+
+    @app.get("/recordings/<int:recording_id>/<kind>")
+    def recording_file(recording_id: int, kind: str):
+        """The audio (played on the page) or the MIDI file (downloaded) of one of the user's recordings."""
+        recording = store.get_recording(current_user().id, recording_id)
+        if recording is None or kind not in ("audio", "midi"):
+            abort(404)
+        if kind == "audio" and not recording.has_audio:
+            abort(404)
+        if kind == "audio":
+            return send_from_directory(store.files, recording.audio_file)
+        return send_from_directory(store.files, recording.midi_file, as_attachment=True,
+                                   download_name=Path(recording.filename).stem + ".mid")
+
+    # settings
+
+    @app.get("/settings")
+    def settings_page():
+        return render_template("settings.html", s=current_settings(), next=safe_next(request.args.get("next")))
+
+    @app.post("/settings")
+    def save_settings():
+        form = request.form
+        s = Settings.from_dict(
+            {
+                "include_notes": "include_notes" in form,
+                "include_rhythm": "include_rhythm" in form,
+                "include_tempo": "include_tempo" in form,
+                "octave_ok": "octave_ok" in form,
+                "rhythm_tolerance_ms": form.get("rhythm_tolerance_ms"),
+                "min_loudness": form.get("min_loudness"),
+            }
+        )
+        session["settings"] = s.to_dict()
+        return redirect(safe_next(form.get("next")) or url_for("index"))
+
+    @app.get("/settings/reset")
+    def reset_settings():
+        session.pop("settings", None)
+        return redirect(url_for("settings_page", next=safe_next(request.args.get("next"))))
+
+    return app
 
 
 if __name__ == "__main__":
     get_model()  # load once at startup so the first upload is not slow
-    app.run(host="127.0.0.1", port=8000, debug=False)
+    create_app().run(host="127.0.0.1", port=8000, debug=False)

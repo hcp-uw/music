@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% import "_recorder.html" as recorder %}
+{% block title %}New project · Musifier{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/">&larr; Projects</a></p>
+<h1>New project</h1>
+<p class="lead">A project is one song. Give it a title and the reference recording your attempts will be compared to.</p>
+
+{% if error %}<div class="warn" role="alert">{{ error }}</div>{% endif %}
+
+<form id="form" class="card" action="/projects" method="post" enctype="multipart/form-data" onsubmit="return starting()">
+  <label for="title">Title</label>
+  <input id="title" name="title" type="text" maxlength="80" required value="{{ title }}" placeholder="For example: Für Elise">
+  {{ recorder.slot("reference", "Reference recording") }}
+  <div class="actions">
+    <button id="go" type="submit" class="primary">Create project</button>
+  </div>
+  <div id="status" aria-live="polite"></div>
+</form>
+<p class="hint">The reference recording cannot be changed after the project is created.</p>
+
+{{ recorder.script("Listening to the reference recording… this takes a few seconds per minute of audio.") }}
+{% endblock %}

@@ -61,8 +61,46 @@
     .counts span { display: inline-block; margin: 0.4rem 1rem 0 0; }
     .ok { color: #1a7f37; } .octave { color: #0969da; } .wrong { color: #cf222e; font-weight: 600; }
     .missed { color: #888; text-decoration: line-through; } .extra { color: #bc4c00; }
+    input[type=text] { font: inherit; font-size: 1rem; padding: 0.5rem 0.7rem; border-radius: 8px; border: 1px solid #888; background: transparent; color: inherit; width: 100%; box-sizing: border-box; margin-bottom: 1rem; }
+    p.crumb { font-size: 0.9rem; margin: 0 0 0.8rem; }
+    p.crumb a { color: #666; text-decoration: none; }
+    p.crumb a:hover { color: inherit; }
+    .title-row { display: flex; align-items: center; gap: 0.4rem; }
+    .title-row h1 { margin: 0; overflow-wrap: anywhere; }
+    button.pencil { border: 0; padding: 0.35rem; color: #888; line-height: 0; opacity: 0; transition: opacity 0.1s; }
+    .title-row:hover button.pencil, button.pencil:focus-visible { opacity: 1; }
+    button.pencil:hover { color: inherit; }
+    @media (hover: none) { button.pencil { opacity: 1; } }
+    .page-head { display: flex; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; }
+    .page-head .grow { flex: 1; min-width: 0; }
+    .page-head > button { white-space: nowrap; }
+    .overview { display: flex; gap: 2.5rem; flex-wrap: wrap; margin: 0 0 1.5rem; }
+    .card + .overview { margin-top: 1.5rem; }
+    .overview div span { display: block; font-size: 0.8rem; color: #666; }
+    .overview div b { font-size: 1.7rem; line-height: 1.25; }
+    .card h2 small.count { font-weight: normal; color: #666; font-size: 0.9rem; margin-left: 0.3rem; }
+    .ref-row { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin: 1.75rem 0 0; }
+    .ref-label { font-weight: 600; }
+    .ref-row audio { height: 32px; flex: 1; min-width: 12rem; }
+    form.rename { margin: 0; }
+    form.rename input[type=text] { margin: 0; font-size: 1.6rem; font-weight: 700; padding: 0.1rem 0.5rem; }
+    button.small { padding: 0.4rem 0.9rem; font-size: 0.9rem; }
+    button.danger { color: #cf222e; border-color: #cf222e; }
+    .rows { list-style: none; margin: 0 0 -0.4rem; padding: 0; }
+    .rows li + li { border-top: 1px solid #e5e5e5; }
+    .rows a.row { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 0.6rem; margin: 0 -0.6rem; border-radius: 8px; color: inherit; text-decoration: none; }
+    .rows a.row:hover, .rows a.row:focus-visible { background: rgba(128, 128, 128, 0.12); }
+    .row-parts { font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+    .row-go { color: #999; font-size: 1.3rem; line-height: 1; }
+    .row-title { font-weight: 600; }
+    .row-meta { color: #666; font-size: 0.85rem; }
+    .row-score { margin-left: auto; font-weight: 700; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+    .empty { color: #666; margin: 0.4rem 0; }
+    .card audio { height: 32px; max-width: 100%; display: block; margin: 0.4rem 0 0.8rem; }
+    .footer-actions.end { justify-content: flex-end; }
+    .footer-actions { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 2rem 0 0; padding-top: 1rem; border-top: 1px solid #e5e5e5; }
     .warn { background: #fff3cd; color: #664d03; border-radius: 8px; padding: 0.6rem 0.9rem; margin: 0.8rem 0; }
-    @media (prefers-color-scheme: dark) { .card, fieldset { border-color: #444; } th, td { border-color: #333; } p.lead, .stats div span, #status, fieldset small, .tag, label.check span small, .slot small, .slot .dur, p.hint { color: #aaa; } a.button.small { color: #ccc; border-color: #555; } .slot + .slot { border-top-color: #333; } .tag { border-color: #444; } .ok { color: #3fb950; } .octave { color: #58a6ff; } .wrong { color: #ff7b72; } .warn { background: #3a2f00; color: #ffd866; } }
+    @media (prefers-color-scheme: dark) { .card, fieldset { border-color: #444; } .rows li + li { border-top-color: #333; } .row-meta, .empty, p.crumb a, .overview div span, .card h2 small.count { color: #aaa; } .footer-actions { border-top-color: #333; } button.danger { color: #ff7b72; border-color: #ff7b72; } th, td { border-color: #333; } p.lead, .stats div span, #status, fieldset small, .tag, label.check span small, .slot small, .slot .dur, p.hint { color: #aaa; } a.button.small { color: #ccc; border-color: #555; } .slot + .slot { border-top-color: #333; } .tag { border-color: #444; } .ok { color: #3fb950; } .octave { color: #58a6ff; } .wrong { color: #ff7b72; } .warn { background: #3a2f00; color: #ffd866; } }
   </style>
 </head>
 <body>

@@ -1,10 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Advanced settings · Musifier{% endblock %}
 {% block body %}
+<p class="crumb"><a href="{{ next or '/' }}">&larr; Back</a></p>
 <h1>Advanced settings</h1>
-<p class="lead">Saved in this browser. <a href="/">Back to compare</a></p>
+<p class="lead">Saved in this browser.</p>
 
 <form class="card" action="/settings" method="post">
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
   <fieldset>
     <legend>What counts toward the final score</legend>
     <p class="lead">The final score is the average of the metrics ticked here. If none are ticked, the note score is shown.</p>
@@ -32,6 +34,6 @@
   </fieldset>
 
   <button type="submit">Save</button>
-  <a class="button" href="/settings/reset" style="margin-left:0.6rem">Reset to defaults</a>
+  <a class="button" href="/settings/reset{% if next %}?next={{ next | urlencode }}{% endif %}" style="margin-left:0.6rem">Reset to defaults</a>
 </form>
 {% endblock %}

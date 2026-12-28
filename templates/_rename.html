@@ -1,0 +1,39 @@
+{# A page title that can be renamed in place: double-click it, or use the pencil.
+   The pencil shows when the pointer is over the title, and always on touch screens.
+   Enter or clicking away saves, Escape cancels. If `empty_ok`, an empty title is sent
+   to the server (which puts the default back); otherwise it cancels. #}
+
+{% macro title(text, action, label, empty_ok=false) %}
+<div class="title-row" id="title-view">
+  <h1>{{ text }}</h1>
+  <button type="button" class="pencil" id="title-edit" aria-label="Rename {{ label }}" title="Rename (or double-click the name)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11.2 2.3l2.5 2.5L5.5 13H3v-2.5z"/><path d="M9.7 3.8l2.5 2.5"/></svg></button>
+</div>
+<form class="rename" id="title-form" action="{{ action }}" method="post" hidden>
+  <input name="title" type="text" maxlength="80" value="{{ text }}" aria-label="{{ label | capitalize }} name" autocomplete="off">
+</form>
+<script>
+  (() => {
+    const view = document.getElementById("title-view"), form = document.getElementById("title-form");
+    const input = form.elements.title, before = input.defaultValue, emptyOk = {{ empty_ok | tojson }};
+    let editing = false;
+    function open() {
+      editing = true;
+      input.value = before;
+      view.hidden = true; form.hidden = false;
+      input.focus(); input.select();
+    }
+    function close(save) {
+      if (!editing) return;   // hiding the box also takes focus away, which would call this twice
+      editing = false;
+      const text = input.value.trim();
+      if (save && text !== before && (text || emptyOk)) { form.submit(); return; }
+      form.hidden = true; view.hidden = false;
+    }
+    view.querySelector("h1").ondblclick = open;
+    document.getElementById("title-edit").onclick = open;
+    form.onsubmit = e => { e.preventDefault(); close(true); };
+    input.onblur = () => close(true);
+    input.onkeydown = e => { if (e.key === "Escape") close(false); };
+  })();
+</script>
+{% endmacro %}

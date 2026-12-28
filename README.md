@@ -1,6 +1,6 @@
-# music
+# Musifier
 
-A practice tool for musicians. Record yourself playing a piece, compare it to a reference recording, and see exactly where your take differs.
+A practice tool for musicians. Record yourself playing a piece, compare it to a reference recording, and see exactly where your take differs. Every attempt is saved, so you can see whether you are improving.
 
 Read [PLAN.md](PLAN.md) for the core requirements and post-MVP features.
 
@@ -19,9 +19,21 @@ python3 -m venv .venv
 .venv/bin/python app.py
 ```
 
-Then open <http://127.0.0.1:8000>. Upload your recording and the ideal pianist's recording. You get a final score, the note score (correct, wrong octave, wrong, missed, extra), tempo and rhythm, and the notes and a MIDI file for each. Uploaded files and results land in `uploads/`, which git ignores.
+Then open <http://127.0.0.1:8000>.
 
-"Advanced settings" chooses which metrics make up the final score, the rhythm tolerance, and the note settings. Settings are kept in a browser cookie until there are accounts; the cookie is signed with a key in `.flask_secret`, created on first run and ignored by git.
+1. **Create a project** for a song: give it a title and a reference recording (record it in the browser or choose a file). The reference recording cannot be changed afterwards.
+2. **Add an attempt**: record yourself or choose a file. You get a final score, the note score (correct, wrong octave, wrong, missed, extra), tempo and rhythm, and the notes and a MIDI file for both recordings.
+3. Come back to the project to see every attempt with its score. Attempts are titled "Attempt #1", "Attempt #2" and so on; a number is never reused, even after a delete. Projects and attempts can be deleted, and renamed by double-clicking the name at the top of their page. The overview shows the best score, the latest score and the improvement since the first attempt.
+
+A MIDI file can be used in place of a recording. Its notes are read directly, so nothing is transcribed, and it cannot be played back on the page.
+
+"Advanced settings" chooses which metrics make up the final score, the rhythm tolerance, and the note settings. Scores are worked out again each time a page is opened, so changing a setting changes the score of every saved attempt. Settings are kept in a browser cookie until there are accounts; the cookie is signed with a key in `.flask_secret`, created on first run and ignored by git.
+
+### Where things are saved
+
+Everything is in `data/`, which git ignores: `data/musifier.db` (a SQLite database of projects, attempts and the notes found in each recording) and `data/recordings/` (the audio and MIDI files). Delete the folder to start again from nothing.
+
+There is no sign-in yet. Everything belongs to one built-in user, so everyone who can reach the running site shares the same projects. Do not put it on the public internet in this state.
 
 ## Transcribe one file from the command line
 
@@ -37,7 +49,7 @@ Prints every note found and writes a `.mid` file next to the recording.
 .venv/bin/python scripts/compare.py reference.m4a student.m4a
 ```
 
-Prints the score, the counts, and a note-by-note breakdown. `--min-loudness` and `--strict-octave` match the website settings.
+Prints the score, the counts, and a note-by-note breakdown. `--min-loudness`, `--strict-octave`, `--rhythm-tolerance-ms` and `--score` match the website settings; `--rows` sets how many lines of the breakdown are printed. The command line does not save anything.
 
 ## Tests
 
@@ -51,6 +63,7 @@ Prints the score, the counts, and a note-by-note breakdown. `--min-loudness` and
 - `comparison.py` lines up two note lists and scores the notes. Notes starting together are treated as a chord.
 - `timing.py` takes that pairing and measures tempo (one straight line) and rhythm (how far each note is from the line).
 - `scoring.py` holds the user settings, turns tempo into a 0 to 100 score, and averages the chosen metrics into the final score.
+- `storage.py` saves projects, attempts and recordings, and checks that each one belongs to the user asking for it.
 - `app.py` and `templates/` are the website.
 - `scripts/transcribe.py` and `scripts/compare.py` are the command line versions.
-- `tests/` has unit tests for silence trimming and the comparison.
+- `tests/` has unit tests for silence trimming, the comparison, timing, scoring, storage and the website. The website tests use a stand-in for Basic Pitch, so they need no audio.

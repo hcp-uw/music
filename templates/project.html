@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% import "_recorder.html" as recorder %}
+{% import "_rename.html" as rename %}
+{% block title %}{{ project.title }} · Musifier{% endblock %}
+{% block body %}
+{# With no attempts yet the recorder is the only thing to do, so it is already open.
+   After that it stays closed behind the "Add attempt" button, unless an upload just failed. #}
+{% set recorder_open = not rows or error %}
+<p class="crumb"><a href="/">&larr; Projects</a></p>
+<div class="page-head">
+  <div class="grow">{{ rename.title(project.title, "/projects/%d/rename" | format(project.id), "project") }}</div>
+  {% if rows %}<button type="button" id="add-open" class="primary" {% if recorder_open %}hidden{% endif %}>+ Add attempt</button>{% endif %}
+</div>
+
+{% if error %}<div class="warn" role="alert">{{ error }}</div>{% endif %}
+
+<form id="form" class="card" action="/projects/{{ project.id }}/attempts" method="post" enctype="multipart/form-data"
+      onsubmit="return starting()" {% if not recorder_open %}hidden{% endif %}>
+  {% if rows %}
+  <h2>New attempt</h2>
+  {% else %}
+  <h2>Record your first attempt</h2>
+  <p class="lead">Play the piece, then compare it to the reference recording to get your first score.</p>
+  {% endif %}
+  {{ recorder.slot("student", "Your recording") }}
+  <div class="actions">
+    <button id="go" type="submit" class="primary" data-needs-file>Compare</button>
+    {% if rows %}<button type="button" id="add-cancel">Cancel</button>{% endif %}
+  </div>
+  <div id="status" aria-live="polite"></div>
+</form>
+
+{% if overview %}
+<div class="overview">
+  {% if overview.latest_is_best %}
+  <div><span>latest score{% if rows | length > 1 %} · your best{% endif %}</span><b>{{ overview.latest }}%</b><span>{{ overview.latest_title }}</span></div>
+  {% else %}
+  <div><span>latest score</span><b>{{ overview.latest }}%</b><span>{{ overview.latest_title }}</span></div>
+  <div><span>best score</span><b>{{ overview.best }}%</b><span>{{ overview.best_title }}</span></div>
+  {% endif %}
+  {% if overview.change is not none %}
+  <div><span>improvement</span><b class="{{ 'ok' if overview.change > 0 else '' }}">{{ "%+d" | format(overview.change) if overview.change else "0" }} point{{ "" if overview.change | abs == 1 else "s" }}</b><span>since {{ overview.first_title }}</span></div>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if rows %}
+<div class="card">
+  <h2>Attempts <small class="count">{{ rows | length }}</small></h2>
+  <ul class="rows">
+    {% for a, r in rows %}
+    <li><a class="row" href="/projects/{{ project.id }}/attempts/{{ a.id }}">
+      <span>
+        <span class="row-title">{{ a.title }}</span>{% if rows | length > 1 and r.score == best %} <small class="tag">best</small>{% endif %}<br>
+        {% if not r.fell_back %}<span class="row-parts">{% for p in r.parts if p.counted %}{{ p.label | lower }} {{ "%.0f" | format(100 * p.score) }}%{% if not loop.last %} · {% endif %}{% endfor %}</span><br>{% endif %}
+        <span class="row-meta">{{ a.created_at | when }}</span>
+      </span>
+      <span class="row-score">{{ "%.0f" | format(100 * r.score) }}%</span>
+      <span class="row-go" aria-hidden="true">&rsaquo;</span>
+    </a></li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="ref-row">
+  <span class="ref-label">Reference recording</span>
+  {% if reference.has_audio %}<audio controls preload="metadata" src="/recordings/{{ reference.id }}/audio"></audio>{% endif %}
+  <a class="button small" href="/recordings/{{ reference.id }}/midi">Download MIDI</a>
+</div>
+
+<form class="footer-actions" action="/projects/{{ project.id }}/delete" method="post"
+      onsubmit="return confirm('Delete this project, its reference recording and all its attempts? This cannot be undone.')">
+  <a class="button small" href="/settings?next=/projects/{{ project.id }}">Advanced settings</a>
+  <button type="submit" class="small danger">Delete project</button>
+</form>
+
+{{ recorder.script("Listening to your recording and comparing it… this takes a few seconds per minute of audio.") }}
+{% if rows %}
+<script>
+  (() => {
+    const form = document.getElementById("form"), open = document.getElementById("add-open");
+    open.onclick = () => { form.hidden = false; open.hidden = true; form.querySelector(".rec").focus(); };
+    document.getElementById("add-cancel").onclick = () => {
+      form.querySelectorAll(".slot").forEach(slot => slot.reset());   // also stops and discards a recording in progress
+      setStatus("");
+      form.hidden = true; open.hidden = false; open.focus();
+    };
+  })();
+</script>
+{% endif %}
+{% endblock %}
