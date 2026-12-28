@@ -33,7 +33,7 @@ These four are the MVP. All of them must work.
 As of 28 December 2026.
 
 - **Audio to MIDI:** built, with silence trimmed from both ends first.
-- **Comparison and breakdown:** built for notes, rhythm and tempo. Not built yet: dynamics, anything per bar (tempo is one figure for the whole take), and a weight per metric (each metric can only be switched on or off).
+- **Comparison and breakdown:** built for notes, rhythm and tempo. Rhythm and tempo are measured locally, around each note (see "How rhythm and tempo are measured"). Not built yet: dynamics, anything per bar (tempo is one figure for the whole take), and a weight per metric (each metric can only be switched on or off).
 - **Projects and attempts:** built. A project is one song with one reference recording and any number of saved attempts.
 - **Accounts:** not built. Everything belongs to one built-in user until sign-in is added.
 
@@ -47,6 +47,18 @@ As of 28 December 2026.
 - A MIDI file is accepted in place of a recording and its notes are used as they are.
 - Projects and attempts can be renamed and deleted. Deleting removes the files too.
 - Every project and recording has an owner, and every page and download checks it. The website asks "who is the current user?" in one function (`current_user` in `app.py`); adding sign-in means changing that function.
+
+## How rhythm and tempo are measured
+
+Decided 28 December 2026, replacing one straight line through the whole take. See CHANGES.md for what it did to real scores.
+
+- Every correctly matched note gives a point: when the reference played it, and when the student did.
+- **Rhythm.** Each note is judged against a short straight line through the matched notes around it: 4 seconds of the reference, centred on the note, widened in sparse passages until it holds 6 other notes. The note itself is left out of its own line. Its distance from the line is how early or late it was; the rhythm score is the share of notes within the tolerance (150 ms by default). The question this answers is "is this note evenly placed among its neighbours?", so slowing down for a phrase, or one hesitation, no longer marks every later note as late.
+- **Tempo.** The slope of each short line is the student's speed at that moment, relative to the reference at that moment. The tempo score is the usual tempo score (full marks within 5%, zero at 50% off) worked out for every note and averaged over the take. Speeding up or slowing down partway through costs points even when it averages out; following the reference's own changes of speed costs nothing.
+- **Change of speed.** The typical local speed over the first quarter of the take is compared with the last quarter. If they differ by 5 points or more, the results page says so in words ("You sped up against the reference: from 3% faster at the start to 22% faster by the end").
+- The window is in seconds, not a number of notes, so it covers the same stretch of music in a dense piece and in a simple melody. It does not grow with the length of the recording: a longer piece does not change speed more slowly than a short one.
+- The short lines use the median of the slopes between every pair of points, so one stray neighbour cannot tilt them. This matters most at the start and end of a take, where a note has neighbours on one side only.
+- This is the groundwork for the later "you slowed down in bars 9 to 12" feature: the local speeds are already a tempo curve over the take.
 
 ## Post-MVP features (P1 to P4)
 
@@ -80,7 +92,10 @@ The seams between features are data formats. Agree on these first so every part 
 
 ## Known limitations to come back to
 
-- **Timing assumes one steady tempo.** Tempo and rhythm come from one straight line through the whole take (reference time against student time). A student who slows down for a hard passage and recovers will see the notes in that passage marked late or early even if the rhythm inside it was fine, and a single hesitation shifts every note after it. Likely fix: fit the line over a sliding window of notes, or score the gaps between consecutive notes instead of absolute positions. The "late, late, late, then early" pattern is also the signal for the later "you slowed down in bars 9 to 12" feature. Seen on the first real student-versus-reference pair (17 Nov 2026): the student drifted from 7% to 13% faster than the reference; the single line gave a rhythm score of 11% (typical error 375 ms), while a 12-note sliding window gave 89% (typical error 32 ms). Keep as is for now; tune later.
+- **The timing window is a fixed 4 seconds.** A bar or two is the natural scale for judging rhythm, but nothing in the audio tells us where the bars are, and finding beats automatically is unreliable on expressive piano. Four seconds stands in for one or two bars at ordinary tempos. Possible refinement: scale the window by how fast the reference's notes come. Tune on real recordings first.
+- **Small changes of speed are forgiven.** The tempo score gives full marks within 5% of the reference speed, so a take that drifts from 10% slow to 10% fast still scores about 97% on tempo. The results page does say in words that the player sped up. Tighten the 5% if this turns out too lenient.
+- **The overall tempo figure can mislead on an unsteady take.** "12% slower than the reference" still comes from one line through the whole take. It is only shown, not scored.
+- **The note score looks too low on dense pieces.** Seen on the first long real piece (Liebeslied, about 2,600 notes in 4.5 minutes, 28 Dec 2026): a good attempt scored 67% on notes, with 618 "missed" notes next to 538 "extra" ones. That pattern suggests the two transcriptions disagree about which notes are in a chord, rather than the player missing a quarter of the piece. Needs a test piece whose true notes we know.
 - **Timing tolerance defaults to 150 ms.** The user can change it in Advanced settings (50 to 2000 ms). Below about 100 ms it measures the transcriber's own timing jitter rather than the player.
 - **No sign-in yet.** Everyone who can reach the running site shares one set of projects. It must not go on the public internet until sign-in is built.
 - **Scores are remembered only while the site is running.** After a restart, opening a project works out every attempt's score again. That is quick for short pieces (about half a second for a 1000-note take) but will be slow for a project with many long attempts. Likely fix: save the scores next to the attempt and throw them away when the settings or the scoring change.

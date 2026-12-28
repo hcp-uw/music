@@ -4,7 +4,8 @@ The final score is the plain average of whichever metrics the user has chosen to
 count: notes (comparison.py), rhythm and tempo (timing.py). Tempo is a percentage
 slower or faster, so it is turned into a 0 to 1 score first: full marks within
 TEMPO_FREE percent of the reference, falling in a straight line to zero at
-TEMPO_ZERO percent off. All three metrics count by default; the user can switch any
+TEMPO_ZERO percent off. That is worked out for the speed around every matched note
+and averaged, so a change of speed partway through the take shows in the score. All three metrics count by default; the user can switch any
 of them off in Advanced settings (the plan allows "turn off tempo checking").
 """
 
@@ -22,7 +23,7 @@ class Settings:
     include_notes: bool = True
     include_rhythm: bool = True
     include_tempo: bool = True
-    rhythm_tolerance_ms: int = 150   # how far from the line of best fit a note may be and still count as on time
+    rhythm_tolerance_ms: int = 150   # how far from its local line (see timing.py) a note may be and still count as on time
     min_loudness: float = 0.3        # notes quieter than this are ignored on both sides
     octave_ok: bool = True           # a right note in the wrong octave counts as correct
 
@@ -76,6 +77,19 @@ def tempo_score(tempo_percent: float | None) -> float | None:
     return 1.0 - (off - TEMPO_FREE) / (TEMPO_ZERO - TEMPO_FREE)
 
 
+def tempo_score_over_take(t: Timing) -> float | None:
+    """The tempo score: tempo_score of the speed around each matched note, averaged over the take.
+
+    Judging the speed everywhere, not the average speed, means a take that starts
+    too slow and ends too fast loses points for both halves.
+    """
+    if t.tempo_percent is None:
+        return None
+    if not t.local_tempo:
+        return tempo_score(t.tempo_percent)
+    return sum(tempo_score(p) for p in t.local_tempo) / len(t.local_tempo)
+
+
 @dataclass
 class Part:
     key: str
@@ -90,7 +104,7 @@ def final_score(c: Comparison, t: Timing, s: Settings) -> tuple[float, list[Part
     parts = [
         Part("notes", "Notes", c.score, s.include_notes, False),
         Part("rhythm", "Rhythm", t.rhythm_score, s.include_rhythm, False),
-        Part("tempo", "Tempo", tempo_score(t.tempo_percent), s.include_tempo, False),
+        Part("tempo", "Tempo", tempo_score_over_take(t), s.include_tempo, False),
     ]
     for p in parts:
         p.counted = p.included and p.score is not None

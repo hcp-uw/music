@@ -13,14 +13,14 @@
     <label class="check"><input name="include_notes" type="checkbox" {% if s.include_notes %}checked{% endif %}>
       <span><b>Notes</b> <small>share of the reference notes you played correctly</small></span></label>
     <label class="check"><input name="include_rhythm" type="checkbox" {% if s.include_rhythm %}checked{% endif %}>
-      <span><b>Rhythm</b> <small>share of your notes that landed close to the line of best fit through your timing</small></span></label>
+      <span><b>Rhythm</b> <small>share of your notes that landed where the notes around them say they should, so slowing down for a phrase or one hesitation does not count against the notes that follow</small></span></label>
     <label class="check"><input name="include_tempo" type="checkbox" {% if s.include_tempo %}checked{% endif %}>
-      <span><b>Tempo</b> <small>full marks within 5% of the reference speed, then 10 points off for every further 4.5%, reaching zero at 50% off. Untick this while learning the notes, when speed does not matter yet</small></span></label>
+      <span><b>Tempo</b> <small>judged all the way through the take, so speeding up or slowing down partway counts. Full marks wherever you are within 5% of the reference speed, then 10 points off for every further 4.5%, reaching zero at 50% off. Untick this while learning the notes, when speed does not matter yet</small></span></label>
   </fieldset>
 
   <fieldset>
     <legend>Rhythm</legend>
-    <label for="rhythm_tolerance_ms">Tolerance: a note counts as on time if it is within this many milliseconds of the line of best fit</label>
+    <label for="rhythm_tolerance_ms">Tolerance: a note counts as on time if it is within this many milliseconds of where the notes around it (about 4 seconds' worth) say it should be</label>
     <input id="rhythm_tolerance_ms" name="rhythm_tolerance_ms" type="number" min="50" max="2000" step="10" value="{{ s.rhythm_tolerance_ms }}">
     <small>Default 150. Below about 100 you start measuring the transcriber's own jitter rather than the player.</small>
   </fieldset>

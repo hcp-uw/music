@@ -48,11 +48,12 @@
   <p class="lead">Not enough matched notes to measure timing (need {{ 4 }}, had {{ t.matched }}).</p>
   {% else %}
   <div class="stats">
-    <div><span>tempo</span><b>{{ tempo_text }}</b></div>
+    <div><span>overall tempo</span><b>{{ tempo_text }}</b></div>
     {% if parts[2].score is not none %}<div><span>tempo score</span><b>{{ "%.0f" | format(100 * parts[2].score) }}%</b></div>{% endif %}
     <div><span>rhythm</span><b>{{ "%.0f" | format(100 * t.rhythm_score) }}%</b></div>
     <div><span>typical error</span><b>{{ "%.0f" | format(t.typical_error_ms) }} ms</b></div>
   </div>
+  {% if drift_text %}<p class="lead">{{ drift_text }}</p>{% endif %}
   {% endif %}
   <details>
     <summary>Show note by note ({{ c.rows | length }} lines)</summary>

@@ -2,7 +2,7 @@
 
 A practice tool for musicians. Record yourself playing a piece, compare it to a reference recording, and see exactly where your take differs. Every attempt is saved, so you can see whether you are improving.
 
-Read [PLAN.md](PLAN.md) for the core requirements and post-MVP features.
+Read [PLAN.md](PLAN.md) for the core requirements and post-MVP features. [CHANGES.md](CHANGES.md) records changes to how scores are worked out, with before and after numbers.
 
 ## Setup
 
@@ -61,7 +61,7 @@ Prints the score, the counts, and a note-by-note breakdown. `--min-loudness`, `-
 
 - `transcription.py` turns a recording into notes and a MIDI file with Basic Pitch. Everything else calls this.
 - `comparison.py` lines up two note lists and scores the notes. Notes starting together are treated as a chord.
-- `timing.py` takes that pairing and measures tempo (one straight line) and rhythm (how far each note is from the line).
+- `timing.py` takes that pairing and measures rhythm and tempo. Each note is judged against a short straight line through the matched notes around it (about 4 seconds' worth): how far it is from that line is the rhythm, and the slope of the line is the speed at that moment.
 - `scoring.py` holds the user settings, turns tempo into a 0 to 100 score, and averages the chosen metrics into the final score.
 - `storage.py` saves projects, attempts and recordings, and checks that each one belongs to the user asking for it.
 - `app.py` and `templates/` are the website.

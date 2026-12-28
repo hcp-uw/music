@@ -19,7 +19,7 @@ from werkzeug.utils import secure_filename
 from comparison import Comparison, compare
 from scoring import Part, Settings, final_score
 from storage import Attempt, Recording, Store, User, clean_title
-from timing import Timing, describe_tempo, measure_timing
+from timing import Timing, describe_drift, describe_tempo, measure_timing
 from transcription import MIDI_SUFFIXES, get_model, transcribe
 
 ROOT = Path(__file__).resolve().parent
@@ -254,6 +254,7 @@ def create_app(data_dir: Path | None = None, transcribe_fn=transcribe, secret: s
             comparison=r.comparison,
             timing=r.timing,
             tempo_text=describe_tempo(r.timing.tempo_percent),
+            drift_text=describe_drift(r.timing),
             settings=s,
             score=r.score,
             parts=r.parts,
