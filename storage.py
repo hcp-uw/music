@@ -51,7 +51,8 @@ CREATE TABLE IF NOT EXISTS projects (
     title TEXT NOT NULL,
     reference_id INTEGER NOT NULL REFERENCES recordings(id),
     next_attempt_number INTEGER NOT NULL DEFAULT 1,   -- only ever goes up, so numbers are never reused
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    position INTEGER               -- place in the user's own order; empty until they arrange their projects
 );
 CREATE TABLE IF NOT EXISTS attempts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -133,6 +134,9 @@ class Store:
         self.db_path = self.folder / "musifier.db"
         with self._db() as db:
             db.executescript(SCHEMA)
+            # Databases made before projects could be arranged do not have this column yet.
+            if "position" not in [c["name"] for c in db.execute("PRAGMA table_info(projects)")]:
+                db.execute("ALTER TABLE projects ADD COLUMN position INTEGER")
         self.local_user()   # make sure the built-in user exists before anyone else can be added
 
     @contextmanager
@@ -211,17 +215,34 @@ class Store:
         return cur.lastrowid
 
     def list_projects(self, owner_id: int) -> list[Project]:
-        """The user's projects, most recently used first."""
+        """The user's projects in the order they arranged them.
+
+        Projects without a place come first, most recently used first. That is all of
+        them until the user arranges the list, and only newly created ones after that.
+        """
         with self._db() as db:
             rows = db.execute(
                 "SELECT p.*, COUNT(a.id) AS attempt_count, MAX(a.created_at) AS last_attempt_at"
                 " FROM projects p LEFT JOIN attempts a ON a.project_id = p.id"
                 " WHERE p.owner_id = ? GROUP BY p.id"
-                " ORDER BY COALESCE(MAX(a.created_at), p.created_at) DESC, p.id DESC",
+                " ORDER BY p.position IS NOT NULL, p.position, COALESCE(MAX(a.created_at), p.created_at) DESC, p.id DESC",
                 (owner_id,),
             ).fetchall()
         return [Project(r["id"], r["title"], r["reference_id"], r["created_at"], r["attempt_count"], r["last_attempt_at"])
                 for r in rows]
+
+    def arrange_projects(self, owner_id: int, project_ids: list[int]) -> None:
+        """Save the user's own order. Ids that are not theirs are ignored.
+
+        A project missing from the list (say, created in another tab since the page
+        was loaded) goes to the top, where new projects appear.
+        """
+        existing = [p.id for p in self.list_projects(owner_id)]
+        listed = [i for i in dict.fromkeys(project_ids) if i in existing]
+        order = [i for i in existing if i not in listed] + listed
+        with self._db() as db:
+            db.executemany("UPDATE projects SET position = ? WHERE id = ? AND owner_id = ?",
+                           [(place, i, owner_id) for place, i in enumerate(order)])
 
     def get_project(self, owner_id: int, project_id: int) -> Project | None:
         with self._db() as db:

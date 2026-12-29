@@ -6,7 +6,7 @@ slower or faster, so it is turned into a 0 to 1 score first: full marks within
 TEMPO_FREE percent of the reference, falling in a straight line to zero at
 TEMPO_ZERO percent off. That is worked out for the speed around every matched note
 and averaged, so a change of speed partway through the take shows in the score. All three metrics count by default; the user can switch any
-of them off in Advanced settings (the plan allows "turn off tempo checking").
+of them off in Settings (the plan allows "turn off tempo checking").
 """
 
 from dataclasses import asdict, dataclass

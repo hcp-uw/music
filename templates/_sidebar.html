@@ -1,0 +1,142 @@
+{# The side menu on every page: each project with its attempts, newest first.
+   `menu` and `here` come from the context processor in app.py. Only the project
+   being looked at shows its attempts; the arrow unfolds any other one.
+   Projects can be dragged into any order, or moved with Alt+Up and Alt+Down.
+   Settings stays at the bottom. On narrow screens all of it sits behind the "Menu" button. #}
+<aside class="side" id="side">
+  <div class="side-top">
+    <a class="brand" href="/" title="Home"><img src="/static/logo.svg" alt="" width="28" height="28">Musifier</a>
+    <button type="button" class="small side-toggle" id="side-toggle" aria-expanded="false" aria-controls="side-nav">Menu</button>
+  </div>
+  <nav id="side-nav" aria-label="Main menu">
+    <div class="side-head">
+      <span>Projects</span>
+      <a class="side-new" href="/projects/new" title="New project" aria-label="New project">+</a>
+    </div>
+    <ul class="side-projects">
+      {% for p, attempts in menu %}
+      {% set open = here.project_id == p.id %}
+      <li data-project="{{ p.id }}">
+        <div class="side-row {{ 'current' if here.project_id == p.id and not here.attempt_id }}">
+          {% if attempts %}
+          <button type="button" class="fold" aria-expanded="{{ 'true' if open else 'false' }}" aria-controls="side-attempts-{{ p.id }}" aria-label="Attempts of {{ p.title }}">
+            <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
+          </button>
+          {% else %}<span class="fold-space"></span>{% endif %}
+          <a href="/projects/{{ p.id }}" draggable="false" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" title="{{ p.title }}" {% if here.project_id == p.id and not here.attempt_id %}aria-current="page"{% endif %}>{{ p.title }}</a>
+        </div>
+        {% if attempts %}
+        <ul class="side-attempts" id="side-attempts-{{ p.id }}" {% if not open %}hidden{% endif %}>
+          {% for a in attempts %}
+          <li class="side-row {{ 'current' if here.attempt_id == a.id }}"><a href="/projects/{{ p.id }}/attempts/{{ a.id }}" title="{{ a.title }}" {% if here.attempt_id == a.id %}aria-current="page"{% endif %}>{{ a.title }}</a></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </li>
+      {% else %}
+      <li class="side-empty">Nothing here yet</li>
+      {% endfor %}
+    </ul>
+    <p class="side-note" id="side-note" role="status"></p>
+    <div class="side-foot">
+      <div class="side-row {{ 'current' if request.endpoint == 'settings_page' }}">
+        <a class="side-settings" href="/settings{% if settings_back %}?next={{ settings_back | urlencode }}{% endif %}" {% if request.endpoint == 'settings_page' %}aria-current="page"{% endif %}>
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 7.2 19.7l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0-1.17-2.8H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.3 7.2l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 2.8-1.17V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 2.8 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0 1.17 2.8H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Settings</a>
+      </div>
+    </div>
+  </nav>
+</aside>
+<script>
+  (() => {
+    document.querySelectorAll("#side .fold").forEach(button => {
+      const list = document.getElementById(button.getAttribute("aria-controls"));
+      button.onclick = () => {
+        list.hidden = !list.hidden;
+        button.setAttribute("aria-expanded", !list.hidden);
+      };
+    });
+    const side = document.getElementById("side"), toggle = document.getElementById("side-toggle");
+    toggle.onclick = () => toggle.setAttribute("aria-expanded", side.classList.toggle("open"));
+
+    // Arranging projects
+    const projects = side.querySelector(".side-projects"), note = document.getElementById("side-note");
+    const items = () => [...projects.querySelectorAll(":scope > [data-project]")];
+    const order = () => items().map(item => Number(item.dataset.project));
+    const arrange = ids => {
+      // The main page lists the same projects, so keep it in step.
+      [projects, document.querySelector("main .rows:has(> [data-project])")].forEach(list => {
+        if (list) ids.forEach(id => { const item = list.querySelector(`:scope > [data-project="${id}"]`); if (item) list.append(item); });
+      });
+    };
+    let saved = order(), queue = Promise.resolve();
+    const save = () => {
+      const wanted = order();
+      if (wanted.join() === saved.join()) return;
+      arrange(wanted);
+      note.textContent = "";
+      // One at a time, so that two quick moves cannot arrive in the wrong order.
+      queue = queue.then(async () => {
+        try {
+          const reply = await fetch("/projects/order", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ order: wanted }) });
+          if (!reply.ok) throw new Error(reply.status);
+          saved = wanted;
+        } catch (e) {
+          arrange(saved);
+          note.textContent = "Could not save the new order.";
+        }
+      });
+    };
+
+    let drag = null, justDragged = false;
+    projects.addEventListener("pointerdown", e => {
+      const row = e.target.closest("[data-project] > .side-row");
+      if (e.pointerType !== "mouse" || e.button !== 0 || !row || e.target.closest(".fold")) return;
+      drag = { item: row.parentElement, startY: e.clientY, before: order(), moving: false };
+    });
+    const middle = item => { const box = item.getBoundingClientRect(); return box.top + box.height / 2; };
+    document.addEventListener("pointermove", e => {
+      if (!drag) return;
+      if (!e.buttons) return release(true);   // the button was let go outside the window
+      if (!drag.moving) {
+        if (Math.abs(e.clientY - drag.startY) < 5) return;   // still a click
+        drag.moving = true;
+        drag.item.classList.add("dragging");
+        document.body.classList.add("arranging");
+      }
+      e.preventDefault();
+      const edge = projects.getBoundingClientRect();
+      if (e.clientY < edge.top + 24) projects.scrollTop -= 12;
+      else if (e.clientY > edge.bottom - 24) projects.scrollTop += 12;
+      let other;
+      while ((other = drag.item.previousElementSibling) && e.clientY < middle(other)) other.before(drag.item);
+      while ((other = drag.item.nextElementSibling) && e.clientY > middle(other)) other.after(drag.item);
+    });
+    const drop = keep => {
+      if (!drag) return;
+      const { item, before, moving } = drag;
+      drag = null;
+      if (!moving) return;
+      item.classList.remove("dragging");
+      document.body.classList.remove("arranging");
+      justDragged = true;   // letting go of the mouse also counts as a click on the link: ignore that one
+      if (keep) save(); else arrange(before);
+    };
+    const release = keep => { drop(keep); setTimeout(() => { justDragged = false; }); };   // after the click, if there is one
+    document.addEventListener("pointerup", () => release(true));
+    document.addEventListener("pointercancel", () => release(false));
+    projects.addEventListener("click", e => { if (justDragged) { e.preventDefault(); e.stopPropagation(); } }, true);
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && drag) return drop(false);
+      const row = e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && e.target.closest("#side [data-project] > .side-row");
+      if (!row) return;
+      e.preventDefault();
+      const item = row.parentElement, up = e.key === "ArrowUp", other = up ? item.previousElementSibling : item.nextElementSibling;
+      if (!other) return;
+      if (up) other.before(item); else other.after(item);
+      const focused = e.target;
+      save();
+      focused.focus();   // moving an element drops its focus
+    });
+  })();
+</script>

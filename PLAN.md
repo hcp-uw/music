@@ -46,6 +46,7 @@ As of 28 December 2026.
 - The project page opens with an overview: best score, latest score, and improvement (latest minus first).
 - A MIDI file is accepted in place of a recording and its notes are used as they are.
 - Projects and attempts can be renamed and deleted. Deleting removes the files too.
+- Projects can be put in any order by dragging them in the side menu (or Alt+Up and Alt+Down on the keyboard). The order is saved with the projects, not in the browser, and the main page follows it. Until the first drag, the most recently used project comes first; after it, the order is fixed and new projects appear at the top. Dragging by touch is not built.
 - Every project and recording has an owner, and every page and download checks it. The website asks "who is the current user?" in one function (`current_user` in `app.py`); adding sign-in means changing that function.
 
 ## How rhythm and tempo are measured
@@ -66,7 +67,7 @@ Decided 28 December 2026. See CHANGES.md for the numbers behind it.
 
 - Basic Pitch gives every note a "loudness" from 0 to 1. It is how strongly the note was detected, not how loud it sounds: in the Liebeslied reference half of all notes read below 0.45.
 - A faintly detected note is unreliable. It turns up in one recording of a piece and not in another even when both players pressed the same keys. In the Liebeslied pair, reference notes reading 0.30 to 0.35 had no counterpart in the attempt 51% of the time; notes reading 0.50 or more, 4% of the time.
-- So the two recordings have separate cut-offs. **Reference notes below 0.40 are not scored** (we only hold the player to notes we are fairly sure are in the piece). **The attempt's notes count down to 0.30** (a faint note still counts as played). Both can be changed in Advanced settings.
+- So the two recordings have separate cut-offs. **Reference notes below 0.40 are not scored** (we only hold the player to notes we are fairly sure are in the piece). **The attempt's notes count down to 0.30** (a faint note still counts as played). Both can be changed in Settings.
 - Raising one cut-off for both sides was tried and does not help: the same coin flip just moves to the new cut-off.
 - The cost: quiet notes in the reference (soft inner voices, gentle accompaniment) are not checked. At 0.40 that is 29% of the notes in the Liebeslied reference. A player who left them out would not lose points.
 
@@ -107,7 +108,7 @@ The seams between features are data formats. Agree on these first so every part 
 - **The overall tempo figure can mislead on an unsteady take.** "12% slower than the reference" still comes from one line through the whole take. It is only shown, not scored.
 - **The note score is still held down by the transcriber.** With the reference cut-off at 0.40 a good attempt at a dense piece scores 79% on notes, not the 95% or so a listener would give it. What is left: faint notes just above the cut-off, overtones reported as separate notes (a third of the unmatched notes sit exactly an octave, or an octave and a fifth, above another note struck at the same moment), and chords split differently in the two recordings. Ideas not tried yet: count each reference note in proportion to its loudness instead of a hard cut-off; drop likely overtone ghosts; match notes by time and pitch instead of by chord.
 - **"Extra" counts look alarming.** Faint notes in the attempt whose reference counterpart is below the cut-off are now listed as extra (882 on the Liebeslied attempt). They do not lower the score, but the results page shows the count without saying so.
-- **Timing tolerance defaults to 150 ms.** The user can change it in Advanced settings (50 to 2000 ms). Below about 100 ms it measures the transcriber's own timing jitter rather than the player.
+- **Timing tolerance defaults to 150 ms.** The user can change it in Settings (50 to 2000 ms). Below about 100 ms it measures the transcriber's own timing jitter rather than the player.
 - **No sign-in yet.** Everyone who can reach the running site shares one set of projects. It must not go on the public internet until sign-in is built.
 - **Scores are remembered only while the site is running.** After a restart, opening a project works out every attempt's score again. That is quick for short pieces (about half a second for a 1000-note take) but will be slow for a project with many long attempts. Likely fix: save the scores next to the attempt and throw them away when the settings or the scoring change.
 - **Noise is not filtered.** Silence is trimmed by loudness alone, so talking or a hum at the start or end of a take can be transcribed as notes. Likely fix: trim to the first and last stretch of confident notes.

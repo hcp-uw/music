@@ -10,7 +10,7 @@ import secrets
 import uuid
 from collections import OrderedDict
 from dataclasses import astuple, dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from flask import Flask, abort, redirect, render_template, request, send_from_directory, session, url_for
@@ -64,11 +64,26 @@ def safe_next(target: str | None) -> str | None:
 
 
 def when(iso: str | None) -> str:
-    """A stored timestamp as, for example, "28 Dec 2026, 14:05"."""
+    """A stored timestamp as "Today, 2:05 PM", "Yesterday", "Dec 28", or "Dec 28, 2025" for another year.
+
+    "Today" is judged by this computer's clock and time zone.
+    """
     if not iso:
         return ""
-    d = datetime.fromisoformat(iso)
-    return f"{d.day} {d:%b %Y, %H:%M}"
+    d, today = datetime.fromisoformat(iso).astimezone(), datetime.now().astimezone().date()
+    if d.date() == today:
+        return f"Today, {d.hour % 12 or 12}:{d:%M %p}"
+    if d.date() == today - timedelta(days=1):
+        return "Yesterday"
+    return f"{d:%b} {d.day}" + (f", {d.year}" if d.year != today.year else "")
+
+
+def when_exactly(iso: str | None) -> str:
+    """The full date and time, shown when the pointer rests on a short one."""
+    if not iso:
+        return ""
+    d = datetime.fromisoformat(iso).astimezone()
+    return f"{d:%b} {d.day}, {d.year}, {d.hour % 12 or 12}:{d:%M %p}"
 
 
 def create_app(data_dir: Path | None = None, transcribe_fn=transcribe, secret: str | None = None) -> Flask:
@@ -78,6 +93,7 @@ def create_app(data_dir: Path | None = None, transcribe_fn=transcribe, secret: s
     app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024  # 200 MB per request
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.jinja_env.filters["when"] = when
+    app.jinja_env.filters["when_exactly"] = when_exactly
 
     store = Store(data_dir or DATA)
     app.store = store
@@ -174,9 +190,21 @@ def create_app(data_dir: Path | None = None, transcribe_fn=transcribe, secret: s
         rows = []
         for a in store.list_attempts(user.id, project.id):
             rows.append((a, result_for(reference, store.get_recording(user.id, a.recording_id), s)))
-        best = max((r.score for _, r in rows), default=None)
-        return render_template("project.html", project=project, reference=reference, rows=rows, best=best, overview=make_overview(rows),
+        return render_template("project.html", project=project, reference=reference, rows=rows, overview=make_overview(rows),
                                settings=s, error=error), status
+
+    @app.context_processor
+    def side_menu() -> dict:
+        """What the side menu on every page needs: the user's projects with their attempts, and where we are."""
+        user = current_user()
+        menu = [(p, store.list_attempts(user.id, p.id)) for p in store.list_projects(user.id)]
+        # Where Settings goes back to: this page, or on the settings page itself wherever the user came from.
+        # A page that answers a form (an upload that failed) has no address of its own to return to.
+        if request.endpoint == "settings_page":
+            back = safe_next(request.args.get("next"))
+        else:
+            back = request.path if request.method == "GET" else None
+        return {"menu": menu, "here": request.view_args or {}, "settings_back": back}
 
     # projects
 
@@ -187,6 +215,16 @@ def create_app(data_dir: Path | None = None, transcribe_fn=transcribe, secret: s
     @app.get("/projects/new")
     def new_project():
         return render_template("project_new.html", title="", error=None)
+
+    @app.post("/projects/order")
+    def arrange_projects():
+        """Called by the side menu when the user drags a project. Body: {"order": [project ids, first to last]}."""
+        body = request.get_json(silent=True)
+        order = body.get("order") if isinstance(body, dict) else None
+        if not isinstance(order, list) or not all(type(i) is int for i in order):
+            abort(400)
+        store.arrange_projects(current_user().id, order)
+        return "", 204
 
     @app.post("/projects")
     def create_project():

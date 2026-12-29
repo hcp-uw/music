@@ -1,26 +1,27 @@
 {% extends "base.html" %}
+{% import "_row_delete.html" as row_delete %}
 {% block body %}
-<h1>Musifier</h1>
-<p class="lead">One project per song. Each project keeps a reference recording and every attempt you make at it.</p>
-
-<div class="actions top">
-  <a class="button" href="/projects/new">New project</a>
-  <a class="button small push-right" href="/settings">Advanced settings</a>
+<div class="title-row">
+  <h1>Your projects</h1>
+  <a class="plus" href="/projects/new" title="New project" aria-label="New project"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></a>
 </div>
 
 <div class="card">
-  <h2>Your projects</h2>
   {% if projects %}
   <ul class="rows">
     {% for p in projects %}
-    <li><a class="row" href="/projects/{{ p.id }}">
+    <li data-project="{{ p.id }}"><a class="row split" href="/projects/{{ p.id }}">
       <span class="row-title">{{ p.title }}</span>
-      <span class="row-meta">{{ p.attempt_count }} attempt{{ "" if p.attempt_count == 1 else "s" }}{% if p.last_attempt_at %} · last {{ p.last_attempt_at | when }}{% else %} · created {{ p.created_at | when }}{% endif %}</span>
-    </a></li>
+      {% if p.last_attempt_at %}<span class="row-meta" title="Last attempt: {{ p.last_attempt_at | when_exactly }}">{{ p.attempt_count }} attempt{{ "" if p.attempt_count == 1 else "s" }} · {{ p.last_attempt_at | when }}</span>
+      {% else %}<span class="row-meta">No attempts yet</span>{% endif %}
+      <span class="row-go" aria-hidden="true">&rsaquo;</span>
+    </a>
+    {{ row_delete.button("/projects/%d/delete" | format(p.id), p.title,
+                         "Delete “" ~ p.title ~ "”, its reference recording and all its attempts? This cannot be undone.") }}</li>
     {% endfor %}
   </ul>
   {% else %}
-  <p class="empty">No projects yet. Start one with a reference recording of a song you are practising.</p>
+  <p class="empty">No projects yet. Click + to start one with a reference recording of a song you are practising.</p>
   {% endif %}
 </div>
 {% endblock %}

@@ -1,34 +1,35 @@
 {% extends "base.html" %}
 {% import "_recorder.html" as recorder %}
 {% import "_rename.html" as rename %}
+{% import "_row_delete.html" as row_delete %}
 {% block title %}{{ project.title }} · Musifier{% endblock %}
 {% block body %}
 {# With no attempts yet the recorder is the only thing to do, so it is already open.
    After that it stays closed behind the "Add attempt" button, unless an upload just failed. #}
 {% set recorder_open = not rows or error %}
-<p class="crumb"><a href="/">&larr; Projects</a></p>
 <div class="page-head">
-  <div class="grow">{{ rename.title(project.title, "/projects/%d/rename" | format(project.id), "project") }}</div>
-  {% if rows %}<button type="button" id="add-open" class="primary" {% if recorder_open %}hidden{% endif %}>+ Add attempt</button>{% endif %}
+  {{ rename.title(project.title, "/projects/%d/rename" | format(project.id), "project", "/projects/%d/delete" | format(project.id),
+                  "Delete this project, its reference recording and all its attempts? This cannot be undone.") }}
 </div>
 
 {% if error %}<div class="warn" role="alert">{{ error }}</div>{% endif %}
 
-<form id="form" class="card" action="/projects/{{ project.id }}/attempts" method="post" enctype="multipart/form-data"
+{% macro recorder_form(classes) %}
+<form id="form" class="{{ classes }}" action="/projects/{{ project.id }}/attempts" method="post" enctype="multipart/form-data"
       onsubmit="return starting()" {% if not recorder_open %}hidden{% endif %}>
-  {% if rows %}
-  <h2>New attempt</h2>
-  {% else %}
+  {% if not rows %}
   <h2>Record your first attempt</h2>
   <p class="lead">Play the piece, then compare it to the reference recording to get your first score.</p>
   {% endif %}
-  {{ recorder.slot("student", "Your recording") }}
+  {{ recorder.slot("student", "New attempt" if rows else "Your recording") }}
   <div class="actions">
     <button id="go" type="submit" class="primary" data-needs-file>Compare</button>
     {% if rows %}<button type="button" id="add-cancel">Cancel</button>{% endif %}
   </div>
   <div id="status" aria-live="polite"></div>
 </form>
+{% endmacro %}
+{% if not rows %}{{ recorder_form("card") }}{% endif %}
 
 {% if overview %}
 <div class="overview">
@@ -46,18 +47,24 @@
 
 {% if rows %}
 <div class="card">
-  <h2>Attempts <small class="count">{{ rows | length }}</small></h2>
+  <div class="card-head attempts-head">
+    <h2>Attempts <small class="count">{{ rows | length }}</small></h2>
+    <button type="button" id="add-open" class="primary small" {% if recorder_open %}hidden{% endif %}>+ Add attempt</button>
+  </div>
+  {{ recorder_form("new-attempt") }}
   <ul class="rows">
     {% for a, r in rows %}
     <li><a class="row" href="/projects/{{ project.id }}/attempts/{{ a.id }}">
-      <span>
-        <span class="row-title">{{ a.title }}</span>{% if rows | length > 1 and r.score == best %} <small class="tag">best</small>{% endif %}<br>
-        {% if not r.fell_back %}<span class="row-parts">{% for p in r.parts if p.counted %}{{ p.label | lower }} {{ "%.0f" | format(100 * p.score) }}%{% if not loop.last %} · {% endif %}{% endfor %}</span><br>{% endif %}
-        <span class="row-meta">{{ a.created_at | when }}</span>
+      <span class="row-info">
+        <span class="row-title">{{ a.title }}</span>
+        <span class="row-meta" title="{{ a.created_at | when_exactly }}">{{ a.created_at | when }}</span>
+        {% if not r.fell_back %}<span class="row-parts">{% for p in r.parts if p.counted %}{{ p.label | lower }} {{ "%.0f" | format(100 * p.score) }}%{% if not loop.last %} · {% endif %}{% endfor %}</span>{% endif %}
       </span>
       <span class="row-score">{{ "%.0f" | format(100 * r.score) }}%</span>
       <span class="row-go" aria-hidden="true">&rsaquo;</span>
-    </a></li>
+    </a>
+    {{ row_delete.button("/projects/%d/attempts/%d/delete" | format(project.id, a.id), a.title,
+                         "Delete “" ~ a.title ~ "” and its recording? This cannot be undone.") }}</li>
     {% endfor %}
   </ul>
 </div>
@@ -68,12 +75,6 @@
   {% if reference.has_audio %}<audio controls preload="metadata" src="/recordings/{{ reference.id }}/audio"></audio>{% endif %}
   <a class="button small" href="/recordings/{{ reference.id }}/midi">Download MIDI</a>
 </div>
-
-<form class="footer-actions" action="/projects/{{ project.id }}/delete" method="post"
-      onsubmit="return confirm('Delete this project, its reference recording and all its attempts? This cannot be undone.')">
-  <a class="button small" href="/settings?next=/projects/{{ project.id }}">Advanced settings</a>
-  <button type="submit" class="small danger">Delete project</button>
-</form>
 
 {{ recorder.script("Listening to your recording and comparing it… this takes a few seconds per minute of audio.") }}
 {% if rows %}

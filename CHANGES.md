@@ -2,6 +2,19 @@
 
 What changed in how the tool behaves, newest first, with the reason and what it did to real results. Decisions and open questions live in [PLAN.md](PLAN.md).
 
+## 28 December 2026: side menu and tidier pages
+
+No scores change.
+
+- **Side menu** on every page: the projects, the attempts of the one being looked at, and Settings at the bottom ("Advanced settings" is now just "Settings"). On narrow screens it sits behind a "Menu" button.
+- **Projects can be dragged into any order** in the side menu, or moved with Alt+Up and Alt+Down. The order is saved in the database (a new `position` column, added to existing databases when the site starts). Once the user has arranged them, practising a song no longer moves it to the top.
+- **Rename and Delete** are in a "⋯" menu next to the title. Double-clicking the title still renames it. In lists, a trash can appears on the row under the pointer. Deleting always asks first.
+- **Add attempt** is inside the Attempts box, and the form opens there.
+- **Dates** read "Today, 2:01 PM", "Yesterday" or "Dec 28". They follow the clock of the computer running the site, which has to change once it is hosted for people in other time zones.
+- A logo, and hover effects on buttons and rows.
+
+Not built yet: dragging by touch, and the trash can on touch screens (use the "⋯" menu there).
+
 ## 28 December 2026: faint reference notes are not scored
 
 ### What was wrong
@@ -23,7 +36,7 @@ Clearly detected notes matched 96% of the time. Faintly detected ones were a coi
 ### What changed
 
 - The reference recording has its own cut-off: **reference notes with loudness below 0.40 are not scored.** The attempt's cut-off stays at 0.30, so a faintly detected note still counts as played.
-- Advanced settings has a slider for each. The old single setting is now the attempt's cut-off.
+- Settings has a slider for each. The old single setting is now the attempt's cut-off.
 - `scripts/compare.py` has `--reference-min-loudness` (default 0.4).
 
 Code: `comparison.py` (`compare` takes `reference_min_loudness`), `scoring.py` (the setting), `app.py`, `templates/settings.html`, `scripts/compare.py`.

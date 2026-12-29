@@ -23,11 +23,11 @@ Then open <http://127.0.0.1:8000>.
 
 1. **Create a project** for a song: give it a title and a reference recording (record it in the browser or choose a file). The reference recording cannot be changed afterwards.
 2. **Add an attempt**: record yourself or choose a file. You get a final score, the note score (correct, wrong octave, wrong, missed, extra), tempo and rhythm, and the notes and a MIDI file for both recordings.
-3. Come back to the project to see every attempt with its score. Attempts are titled "Attempt #1", "Attempt #2" and so on; a number is never reused, even after a delete. Projects and attempts can be deleted, and renamed by double-clicking the name at the top of their page. The overview shows the best score, the latest score and the improvement since the first attempt.
+3. Come back to the project to see every attempt with its score. Attempts are titled "Attempt #1", "Attempt #2" and so on; a number is never reused, even after a delete. Projects and attempts can be renamed or deleted from the "⋯" menu next to their name, or deleted with the trash can that appears when you point at them in a list. The overview shows the best score, the latest score and the improvement since the first attempt.
 
 A MIDI file can be used in place of a recording. Its notes are read directly, so nothing is transcribed, and it cannot be played back on the page.
 
-"Advanced settings" chooses which metrics make up the final score, the rhythm tolerance, and the note settings. Scores are worked out again each time a page is opened, so changing a setting changes the score of every saved attempt. Settings are kept in a browser cookie until there are accounts; the cookie is signed with a key in `.flask_secret`, created on first run and ignored by git.
+"Settings" chooses which metrics make up the final score, the rhythm tolerance, and the note settings. Scores are worked out again each time a page is opened, so changing a setting changes the score of every saved attempt. Settings are kept in a browser cookie until there are accounts; the cookie is signed with a key in `.flask_secret`, created on first run and ignored by git.
 
 ### Where things are saved
 

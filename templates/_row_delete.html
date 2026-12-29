@@ -1,0 +1,8 @@
+{# The trash can that takes the place of a list row's "›" while the pointer is over the row.
+   It goes beside the row's link, inside the same <li>. Touch screens have no hover, so
+   there it stays hidden and deleting is done from the "⋯" menu on the item's own page. #}
+{% macro button(action, title, question) %}
+<form class="row-delete" action="{{ action }}" method="post" onsubmit="return confirm({{ question | tojson | forceescape }})">
+  <button type="submit" aria-label="Delete {{ title }}" title="Delete"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.2h11M6 4.2V2.8h4v1.4M3.8 4.2l.6 9h7.2l.6-9M6.7 6.8v3.9M9.3 6.8v3.9"/></svg></button>
+</form>
+{% endmacro %}

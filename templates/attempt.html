@@ -4,8 +4,9 @@
 {% block body %}
 {% set here = "/projects/%d/attempts/%d" | format(project.id, attempt.id) %}
 <p class="crumb"><a href="/">Projects</a> / <a href="/projects/{{ project.id }}">{{ project.title }}</a></p>
-{{ rename.title(attempt.title, here ~ "/rename", "attempt", empty_ok=true) }}
-<p class="lead">{{ attempt.created_at | when }}</p>
+{{ rename.title(attempt.title, here ~ "/rename", "attempt", here ~ "/delete",
+                "Delete this attempt and its recording? This cannot be undone.", empty_ok=true) }}
+<p class="lead"><span title="{{ attempt.created_at | when_exactly }}">{{ attempt.created_at | when }}</span></p>
 <div class="actions top">
   <a class="button" href="/projects/{{ project.id }}">&larr; Back to project</a>
 </div>
@@ -14,7 +15,7 @@
 <div class="card">
   <div class="card-head">
     <h2>Final score</h2>
-    <a class="button small" href="/settings?next={{ here }}">Change</a>
+    <a class="button small" href="/settings?next={{ here }}">Score settings</a>
   </div>
   <div class="score">{{ "%.0f" | format(100 * score) }}%</div>
   <p class="lead">
@@ -112,8 +113,4 @@
   </details>
 </div>
 {% endfor %}
-<form class="footer-actions end" action="{{ here }}/delete" method="post"
-      onsubmit="return confirm('Delete this attempt and its recording? This cannot be undone.')">
-  <button type="submit" class="small danger">Delete attempt</button>
-</form>
 {% endblock %}
