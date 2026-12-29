@@ -1,3 +1,4 @@
+import MusicEngine
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -5,7 +6,11 @@ import UniformTypeIdentifiers
 /// The sheet around it owns the recorder, so scrolling this row away cannot end a recording.
 struct RecorderSlot: View {
     @Binding var draft: Draft?
+    @Environment(AppSettings.self) private var settings
     let recorder: Recorder
+    var playing = ""                 // what is being recorded, shown while it is
+    var startsNow = false            // record as soon as the sheet opens
+    @State private var started = false
     @State private var choosing = false
     @State private var problem: String?
 
@@ -14,6 +19,10 @@ struct RecorderSlot: View {
         VStack(alignment: .leading, spacing: 12) {
             if recorder.isRecording {
                 recording
+            } else if let count = recorder.count {
+                countdown(count)
+            } else if recorder.isStarting {
+                ProgressView("Get ready…").frame(maxWidth: .infinity, minHeight: 240)
             } else if let draft {
                 ready(draft)
             } else {
@@ -22,6 +31,11 @@ struct RecorderSlot: View {
             if let problem {
                 Text(problem).font(.callout).foregroundStyle(.red)
             }
+        }
+        .task {
+            guard startsNow, !started else { return }
+            started = true
+            await record()
         }
         .onChange(of: draft) { old, _ in old?.discard() }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.audio, .midi]) { result in
@@ -38,7 +52,7 @@ struct RecorderSlot: View {
         Button {
             Task { await record() }
         } label: {
-            Label(recorder.isStarting ? "Starting…" : "Record", systemImage: "record.circle.fill").foregroundStyle(.white).frame(maxWidth: .infinity)
+            Label("Record", systemImage: "record.circle.fill").foregroundStyle(.white).frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
@@ -49,11 +63,26 @@ struct RecorderSlot: View {
         }
         .buttonStyle(.bordered)
         .controlSize(.large)
-        .disabled(recorder.isStarting)
+    }
+
+    private func countdown(_ count: Int) -> some View {
+        Button { recorder.skipCountdown() } label: {
+            VStack(spacing: 8) {
+                if !playing.isEmpty { Text(playing).font(.headline) }
+                Text("\(count)").font(.system(size: 140, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(.tint)
+                Text("Get ready. Tap to start now.").font(.subheadline).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, 8)
+        .accessibilityLabel("Start now")
     }
 
     private var recording: some View {
         VStack(spacing: 16) {
+            if !playing.isEmpty { Text(playing).font(.headline) }
             Text(clock(recorder.seconds))
                 .font(.system(size: 52, weight: .medium, design: .rounded)).monospacedDigit()
                 .accessibilityLabel("Recording, \(clock(recorder.seconds))")
@@ -64,6 +93,10 @@ struct RecorderSlot: View {
                 Label("Stop", systemImage: "stop.fill").foregroundStyle(.white).frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
+            Button("Start over", systemImage: "arrow.counterclockwise") {
+                Task { await record() }
+            }
+            .buttonStyle(.borderless)
         }
         .padding(.vertical, 8)
     }
@@ -76,15 +109,25 @@ struct RecorderSlot: View {
             } else {
                 PlayerView(url: d.url)
             }
+            if d.wasInterrupted { Text("The recording was interrupted. Compare what there is, or remove it.").font(.footnote).foregroundStyle(.secondary) }
         }
-        Button("Remove", role: .destructive) { draft = nil }.buttonStyle(.borderless)
+        HStack(spacing: 24) {
+            if !playing.isEmpty {
+                Button("Record again") {
+                    draft = nil
+                    Task { await record() }
+                }
+            }
+            Button("Remove", role: .destructive) { draft = nil }
+        }
+        .buttonStyle(.borderless)
     }
 
     private func record() async {
         problem = nil
-        recorder.onFinish = { draft = Draft(url: $0, name: "Recorded in the app") }
+        recorder.onFinish = { draft = Draft(url: $0, name: "Recorded in the app", wasInterrupted: $1) }
         do {
-            try await recorder.start()
+            try await recorder.start(countingDown: settings.countsDown)
         } catch let error as UserError {
             problem = error.localizedDescription
         } catch {
@@ -103,34 +146,51 @@ struct RecorderSlot: View {
 }
 
 struct PlayerView: View {
-    let url: URL
+    private var draft: URL?          // a file that is not saved yet
+    private var recording: Recording?
     @State private var player = Player()
 
+    init(url: URL) { draft = url }
+
+    /// The music in a saved recording, without the silence around it.
+    init(_ recording: Recording) {
+        self.recording = recording
+    }
+
     var body: some View {
-        HStack(spacing: 12) {
+        VStack(spacing: 12) {
             if player.failed {
                 Text("This recording cannot be played.").font(.footnote).foregroundStyle(.secondary)
             } else {
-                Button {
-                    player.toggle()
-                } label: {
-                    Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 34))
+                HStack(spacing: 12) {
+                    Button {
+                        player.toggle()
+                    } label: {
+                        Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 34))
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+                    Slider(value: $player.position, in: 0...max(player.duration, 0.1)) { editing in
+                        player.isSeeking = editing
+                        if !editing { player.seek() }
+                    }
+                    .accessibilityLabel("Position")
+                    .accessibilityValue(clock(player.position))
+                    Text(clock(player.position > 0 ? player.position : player.duration))
+                        .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
                 }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-                Slider(value: $player.position, in: 0...max(player.duration, 0.1)) { editing in
-                    player.isSeeking = editing
-                    if !editing { player.seek() }
-                }
-                .accessibilityLabel("Position")
-                .accessibilityValue(clock(player.position))
-                Text(clock(player.position > 0 ? player.position : player.duration))
-                    .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
             }
         }
-        .task(id: url) { player.load(url) }
+        .task(id: draft ?? recording?.url) {
+            if let draft { player.load(draft) } else if let recording { player.load(await recording.sound) }
+        }
         .onDisappear { player.pause() }
     }
+}
+
+extension Passage {
+    /// "0:42–0:51"
+    var times: String { "\(clock(start))–\(clock(end))" }
 }
 
 func clock(_ seconds: Double) -> String {

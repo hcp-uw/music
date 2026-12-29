@@ -19,19 +19,38 @@ public actor Scorer {
     private struct Key: Hashable {
         var reference, student: UUID
         var settings: ScoreSettings
+        var passage: Passage?
     }
     private var remembered: [Key: ScoreResult] = [:]
 
     public init() {}
 
-    public func result(reference: Take, student: Take, settings: ScoreSettings) -> ScoreResult {
-        let key = Key(reference: reference.id, student: student.id, settings: settings)
+    public func result(reference: Take, student: Take, settings: ScoreSettings, passage: Passage? = nil) -> ScoreResult {
+        let key = Key(reference: reference.id, student: student.id, settings: settings, passage: passage)
         if let known = remembered[key] { return known }
-        func notes(_ t: Take) -> [Note] { (try? JSONDecoder().decode([Note].self, from: t.notes)) ?? [] }
         let result = scoreTake(reference: notes(reference), student: notes(student), settings: settings,
-                               referenceIsMIDI: reference.isMIDI, studentIsMIDI: student.isMIDI)
+                               referenceIsMIDI: reference.isMIDI, studentIsMIDI: student.isMIDI, passage: passage)
         if remembered.count >= 256 { remembered.removeAll() }
         remembered[key] = result
         return result
+    }
+
+    private func notes(_ t: Take) -> [Note] { (try? JSONDecoder().decode([Note].self, from: t.notes)) ?? [] }
+
+    /// Where the player struggles, from their takes of the whole song, newest first.
+    public func hardest(reference: Take, takes: [Take], settings: ScoreSettings) -> HardestPassages {
+        hardestPassages(passages(reference), in: takes.map { result(reference: reference, student: $0, settings: settings) }, settings: settings)
+    }
+
+    /// What to draw for one take: of the whole song, or of one part of it.
+    public func picture(reference: Take, student: Take, settings: ScoreSettings, passage: Passage? = nil) -> ResultPicture {
+        let scored = notes(reference).filter { (reference.isMIDI || $0.loudness >= settings.referenceMinLoudness) && passage?.contains($0.start) ?? true }
+        return MusicEngine.picture(reference: scored, passages: passage == nil ? passages(reference) : [],
+                                   result: result(reference: reference, student: student, settings: settings, passage: passage), settings: settings)
+    }
+
+    /// The song is always cut up the same way, whatever the settings, so that a suggestion keeps its place.
+    private func passages(_ reference: Take) -> [Passage] {
+        splitIntoPassages(notes(reference), minLoudness: reference.isMIDI ? 0 : ScoreSettings().referenceMinLoudness)
     }
 }

@@ -56,7 +56,51 @@ struct SavingRow: View {
     }
 }
 
+/// "1:02.5"
+func preciseClock(_ s: Double) -> String { String(format: "%d:%04.1f", Int(s) / 60, s.truncatingRemainder(dividingBy: 60)) }
+
+/// What a list of scores depends on; when it changes they are worked out again.
+struct ScoringWork: Equatable {
+    var recordings: [UUID]
+    var settings: ScoreSettings
+}
+
+/// An attempt or a take in a list, with its scores once they are known.
+struct AttemptRow: View {
+    let attempt: Attempt
+    let result: ScoreResult?
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(attempt.title).font(.headline)
+                Text(attempt.createdAt.short).font(.subheadline).foregroundStyle(.secondary)
+                if let r = result, !r.fellBack {
+                    Text(r.parts.filter(\.counted).map { "\($0.metric.rawValue.lowercased()) \(percent($0.score ?? 0))" }.joined(separator: " · "))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            if let r = result {
+                Text(percent(r.score)).font(.title3.weight(.semibold)).monospacedDigit()
+            } else {
+                ProgressView()
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 extension View {
+    func deleteAttemptAlert(_ doomed: Binding<Attempt?>, delete: @escaping (Attempt) -> Void) -> some View {
+        alert("Delete “\(doomed.wrappedValue?.title ?? "")”?", isPresented: .init(get: { doomed.wrappedValue != nil }, set: { if !$0 { doomed.wrappedValue = nil } }), presenting: doomed.wrappedValue) { attempt in
+            Button("Delete", role: .destructive) { delete(attempt) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Its recording is deleted too. This cannot be undone.")
+        }
+    }
+
     /// The dialog for renaming a project or an attempt.
     func renameAlert(_ title: String, isPresented: Binding<Bool>, text: Binding<String>, save: @escaping () -> Void) -> some View {
         alert(title, isPresented: isPresented) {

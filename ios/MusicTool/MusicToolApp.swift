@@ -10,6 +10,6 @@ struct MusicToolApp: App {
             ProjectsView()
                 .environment(settings)
         }
-        .modelContainer(for: [Project.self, Attempt.self, Recording.self])
+        .modelContainer(for: [Project.self, Part.self, Attempt.self, Recording.self])
     }
 }

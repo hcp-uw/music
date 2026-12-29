@@ -52,25 +52,41 @@ public struct ScoreResult: Sendable {
     public func part(_ metric: ScorePart.Metric) -> ScorePart { parts.first { $0.metric == metric }! }
 }
 
-/// Compare two takes and work out the final score.
-///
-/// Loudness in a MIDI file is how hard a key was pressed, not how surely the note was
-/// heard, so the cut-offs do not apply to a side that came from one.
-public func scoreTake(reference: [Note], student: [Note], settings s: ScoreSettings,
-                      referenceIsMIDI: Bool = false, studentIsMIDI: Bool = false) -> ScoreResult {
-    var c = compare(reference: reference, student: student, minLoudness: studentIsMIDI ? 0 : s.minLoudness,
-                    octaveCountsAsCorrect: s.octaveOK, referenceMinLoudness: referenceIsMIDI ? 0 : s.referenceMinLoudness)
-    let t = measureTiming(&c, tolerance: s.rhythmTolerance)
+/// The average of the metrics that are switched on and could be measured.
+func combine(notes: Double, rhythm: Double?, tempo: Double?, _ s: ScoreSettings) -> (score: Double, parts: [ScorePart], fellBack: Bool) {
     var parts = [
-        ScorePart(metric: .notes, score: c.score, included: s.includeNotes, counted: false),
-        ScorePart(metric: .rhythm, score: t.rhythmScore, included: s.includeRhythm, counted: false),
-        ScorePart(metric: .tempo, score: tempoScore(over: t), included: s.includeTempo, counted: false),
+        ScorePart(metric: .notes, score: notes, included: s.includeNotes, counted: false),
+        ScorePart(metric: .rhythm, score: rhythm, included: s.includeRhythm, counted: false),
+        ScorePart(metric: .tempo, score: tempo, included: s.includeTempo, counted: false),
     ]
     for i in parts.indices { parts[i].counted = parts[i].included && parts[i].score != nil }
     let used = parts.filter(\.counted).compactMap(\.score)
     if used.isEmpty {
         parts[0].counted = true
-        return ScoreResult(comparison: c, timing: t, score: c.score, parts: parts, fellBack: true)
+        return (notes, parts, true)
     }
-    return ScoreResult(comparison: c, timing: t, score: used.reduce(0, +) / Double(used.count), parts: parts, fellBack: false)
+    return (used.reduce(0, +) / Double(used.count), parts, false)
+}
+
+/// Compare two takes and work out the final score. With a passage, the student played only
+/// that part, and only the reference notes inside it are looked at.
+///
+/// Loudness in a MIDI file is how hard a key was pressed, not how surely the note was
+/// heard, so the cut-offs do not apply to a side that came from one.
+public func scoreTake(reference: [Note], student: [Note], settings s: ScoreSettings,
+                      referenceIsMIDI: Bool = false, studentIsMIDI: Bool = false, passage: Passage? = nil) -> ScoreResult {
+    let wanted = passage.map { p in reference.filter { p.contains($0.start) } } ?? reference
+    func compared(mayBeTransposed: Bool) -> Comparison {
+        compare(reference: wanted, student: student, minLoudness: studentIsMIDI ? 0 : s.minLoudness, octaveCountsAsCorrect: s.octaveOK,
+                referenceMinLoudness: referenceIsMIDI ? 0 : s.referenceMinLoudness, mayBeTransposed: mayBeTransposed)
+    }
+    var c = compared(mayBeTransposed: true)
+    if passage != nil, c.shift != 0 {
+        // A few seconds of wrong notes can look like another key, so it has to explain the take far better.
+        let plain = compared(mayBeTransposed: false)
+        if c.score < plain.score + 0.2 { c = plain }
+    }
+    let t = measureTiming(&c, tolerance: s.rhythmTolerance)
+    let total = combine(notes: c.score, rhythm: t.rhythmScore, tempo: tempoScore(over: t), s)
+    return ScoreResult(comparison: c, timing: t, score: total.score, parts: total.parts, fellBack: total.fellBack)
 }

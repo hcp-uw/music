@@ -208,10 +208,11 @@ func align(_ ref: [Event], _ stu: [Event]) -> [(Int?, Int?)] {
 }
 
 public func compare(reference: [Note], student: [Note], minLoudness: Double = 0.3,
-                    octaveCountsAsCorrect: Bool = true, referenceMinLoudness: Double? = nil) -> Comparison {
+                    octaveCountsAsCorrect: Bool = true, referenceMinLoudness: Double? = nil,
+                    mayBeTransposed: Bool = true) -> Comparison {
     let ref = groupEvents(reference, minLoudness: referenceMinLoudness ?? minLoudness)
     var stu = groupEvents(student, minLoudness: minLoudness)
-    let shift = detectShift(ref, stu)
+    let shift = mayBeTransposed ? detectShift(ref, stu) : 0
     if shift != 0 {
         for i in stu.indices { stu[i].pitches = stu[i].pitches.map { $0 - shift } }
     }

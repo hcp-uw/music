@@ -30,23 +30,26 @@ struct ProjectsView: View {
             .overlay {
                 if projects.isEmpty {
                     ContentUnavailableView {
-                        Label("No projects yet", systemImage: "music.note")
+                        Label("No songs yet", systemImage: "music.note")
                     } description: {
-                        Text("Start one with a reference recording of a song you are practising.")
+                        Text("Add a song with a recording of it played well. Then record yourself and see what to work on.")
                     } actions: {
-                        Button("New project") { adding = true }.buttonStyle(.borderedProminent)
+                        Button("New song") { adding = true }.buttonStyle(.borderedProminent)
                     }
                 }
             }
-            .navigationTitle("Your projects")
+            .navigationTitle("Your songs")
             .navigationDestination(for: Project.self) { ProjectView(project: $0, path: $path) }
-            .navigationDestination(for: Attempt.self) { AttemptView(attempt: $0) }
+            .navigationDestination(for: Attempt.self) {
+                AttemptView(attempt: $0, path: $path).id($0.id)   // "Record again" swaps the attempt in place; without this the old score stays
+            }
+            .navigationDestination(for: PartLink.self) { PartView(project: $0.project, passage: $0.passage, path: $path) }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Settings", systemImage: "gearshape") { showingSettings = true }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("New project", systemImage: "plus") { adding = true }
+                    Button("New song", systemImage: "plus") { adding = true }
                 }
             }
             .sheet(isPresented: $adding) { NewProjectView { path.append($0) } }
@@ -75,6 +78,7 @@ struct NewProjectView: View {
     @Environment(\.dismiss) private var dismiss
     var onCreate: (Project) -> Void
     @State private var title = ""
+    @State private var untitled = "Untitled song"
     @State private var draft: Draft?
     @State private var recorder = Recorder()
     @State private var saver = Saver()
@@ -82,20 +86,24 @@ struct NewProjectView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Title") {
+                Section {
                     TextField("For example: Für Elise", text: $title)
+                } header: {
+                    Text("Title")
+                } footer: {
+                    Text("Leave it empty to call it “\(untitled)”. You can rename it later.")
                 }
                 Section {
                     RecorderSlot(draft: $draft, recorder: recorder)
                 } header: {
                     Text("Reference recording")
                 } footer: {
-                    Text("The version your attempts are compared to: a recording of the piece played well, or a MIDI file. It cannot be changed after the project is created.")
+                    Text("The version your attempts are compared to: a recording of the piece played well, or a MIDI file. It cannot be changed later.")
                 }
                 .disabled(saver.isBusy)
                 SavingRow(text: "Listening to the reference recording…", saver: saver)
             }
-            .navigationTitle("New project")
+            .navigationTitle("New song")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -105,23 +113,25 @@ struct NewProjectView: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Create", action: create)
-                        .disabled(Library.cleanTitle(title).isEmpty || draft == nil || recorder.isRecording || saver.isBusy)
+                    Button("Add", action: create)
+                        .disabled(draft == nil || recorder.isRecording || saver.isBusy)
                 }
             }
         }
+        .onAppear { untitled = Library.untitled(in: context) }
         .onChange(of: draft) { saver.problem = nil }
         .onDisappear {
             recorder.discard()
             draft?.discard()
         }
-        .interactiveDismissDisabled(recorder.isRecording || saver.isBusy || draft != nil)
+        .interactiveDismissDisabled(recorder.isRecording || recorder.isStarting || saver.isBusy || draft != nil)
     }
 
     private func create() {
         guard let draft else { return }
+        let typed = Library.cleanTitle(title)
         saver.run { progress in
-            let project = try await Library.addProject(title: Library.cleanTitle(title), reference: draft, in: context, progress: progress)
+            let project = try await Library.addProject(title: typed.isEmpty ? untitled : typed, reference: draft, in: context, progress: progress)
             dismiss()
             onCreate(project)
         }

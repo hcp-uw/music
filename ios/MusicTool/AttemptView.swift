@@ -2,13 +2,16 @@ import MusicEngine
 import SwiftData
 import SwiftUI
 
-/// The result of one attempt.
+/// The result of one attempt at the whole song, or of one take of a part.
 struct AttemptView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(AppSettings.self) private var settings
     let attempt: Attempt
+    @Binding var path: NavigationPath
     @State private var result: ScoreResult?
+    @State private var picture: ResultPicture?
+    @State private var recording: RecordRequest?
     @State private var showingSettings = false
     @State private var renaming = false
     @State private var newTitle = ""
@@ -24,15 +27,16 @@ struct AttemptView: View {
 
     private var content: some View {
         List {
-            if let result {
-                finalScore(result)
-                notes(result)
-                timing(result)
+            if let result, let picture {
+                headline(result, picture)
+                ResultPictureView(attempt: attempt, picture: picture)
+                metrics(result)
+                Section {
+                    NavigationLink("All details") { AttemptDetailsView(attempt: attempt, result: result) }
+                }
             } else {
                 ProgressView("Comparing…").frame(maxWidth: .infinity)
             }
-            if let r = attempt.recording { recording("Your recording", r) }
-            if let r = attempt.project?.reference { recording("Reference recording", r) }
         }
         .navigationTitle(attempt.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -47,17 +51,33 @@ struct AttemptView: View {
             }
         }
         .task(id: settings.score) {
-            guard let reference = attempt.project?.reference?.take, let student = attempt.recording?.take else { return }
-            let r = await Library.scorer.result(reference: reference, student: student, settings: settings.score)
-            if !Task.isCancelled { result = r }
+            guard let reference = attempt.reference?.take, let student = attempt.recording?.take else { return }
+            let r = await Library.scorer.result(reference: reference, student: student, settings: settings.score, passage: attempt.part?.passage)
+            let p = await Library.scorer.picture(reference: reference, student: student, settings: settings.score, passage: attempt.part?.passage)
+            if !Task.isCancelled { (result, picture) = (r, p) }
+        }
+        .safeAreaInset(edge: .bottom) {
+            RecordBar(title: "Record again") {
+                recording = RecordRequest(passage: attempt.part?.passage, startsNow: true)
+            } more: {
+                Button("Use a file…", systemImage: "folder") { recording = RecordRequest(passage: attempt.part?.passage) }
+            }
+        }
+        .sheet(item: $recording) { request in
+            if let project = attempt.project ?? attempt.part?.project {
+                NewAttemptView(project: project, request: request) {
+                    path.removeLast()      // the new result takes this one's place
+                    path.append($0)
+                }
+            }
         }
         .sheet(isPresented: $showingSettings) { SettingsView() }
-        .renameAlert("Rename attempt", isPresented: $renaming, text: $newTitle) {
+        .renameAlert(attempt.part == nil ? "Rename attempt" : "Rename take", isPresented: $renaming, text: $newTitle) {
             let title = Library.cleanTitle(newTitle)
-            attempt.title = title.isEmpty ? Attempt.defaultTitle(attempt.number) : title
+            attempt.title = title.isEmpty ? attempt.defaultTitle : title
             try? context.save()
         }
-        .alert("Delete this attempt?", isPresented: $deleting) {
+        .alert(attempt.part == nil ? "Delete this attempt?" : "Delete this take?", isPresented: $deleting) {
             Button("Delete", role: .destructive) {
                 dismiss()
                 Library.delete(attempt, in: context)
@@ -68,14 +88,33 @@ struct AttemptView: View {
         }
     }
 
-    private func finalScore(_ r: ScoreResult) -> some View {
+    private func headline(_ r: ScoreResult, _ p: ResultPicture) -> some View {
         Section {
             VStack(spacing: 4) {
-                Text(percent(r.score)).font(.system(size: 64, weight: .bold, design: .rounded))
+                Text(percent(r.score)).font(.system(size: 60, weight: .bold, design: .rounded))
                     .accessibilityLabel("Final score \(percent(r.score))")
-                Text(attempt.createdAt.short).font(.subheadline).foregroundStyle(.secondary)
+                Text(verdict(r, p)).font(.headline).multilineTextAlignment(.center)
+                Text([attempt.part.map { $0.title.isEmpty ? "Part \($0.passage.times)" : "\($0.title), \($0.passage.times)" }, attempt.createdAt.short]
+                    .compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
+            .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+        }
+    }
+
+    private func verdict(_ r: ScoreResult, _ p: ResultPicture) -> String {
+        if p.tooUnlike { return "Very different from the reference" }
+        let word = switch r.score {
+        case 0.9...: "Excellent"
+        case 0.75...: "Good"
+        case 0.5...: "Getting there"
+        default: "Keep practising"
+        }
+        return p.spots.isEmpty ? word : "\(word), \(p.spots.count) rough spot\(p.spots.count == 1 ? "" : "s")"
+    }
+
+    private func metrics(_ r: ScoreResult) -> some View {
+        Section {
             if !r.fellBack {
                 ForEach(r.parts) { part in
                     VStack(spacing: 4) {
@@ -88,14 +127,33 @@ struct AttemptView: View {
                 }
             }
         } header: {
-            Text("Final score")
+            Text("What the score is made of")
         } footer: {
             if r.fellBack {
-                Text("No metric is switched on in Settings, so this is the note score.")
+                Text("Nothing is switched on under What counts in Settings, so this is the note score.")
             } else if r.parts.contains(where: { $0.included && !$0.counted }) {
-                Text("Metrics that could not be measured are left out of the average.")
+                Text("What could not be measured is left out of the average.")
             }
         }
+    }
+}
+
+/// The numbers behind a result, and the two recordings.
+struct AttemptDetailsView: View {
+    let attempt: Attempt
+    let result: ScoreResult
+
+    var body: some View {
+        List {
+            notes(result)
+            timing(result)
+            if let r = attempt.recording { recording("Your recording", r, r.notes) }
+            if let r = attempt.reference {
+                recording("Reference recording", r, attempt.part.map { p in r.notes.filter { p.passage.contains($0.start) } } ?? r.notes)
+            }
+        }
+        .navigationTitle("Details")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func notes(_ r: ScoreResult) -> some View {
@@ -136,17 +194,17 @@ struct AttemptView: View {
         }
     }
 
-    private func recording(_ title: String, _ r: Recording) -> some View {
+    private func recording(_ title: String, _ r: Recording, _ notes: [Note]) -> some View {
         Section(title) {
             Text(r.name).lineLimit(1)
-            if !r.isMIDI { PlayerView(url: r.url) }
+            PlayerView(r)
             LabeledContent("Length", value: clock(r.audioLength))
             if !r.isMIDI {
                 LabeledContent("Silence removed", value: String(format: "%.1f s start, %.1f s end", r.silenceStart, r.silenceEnd))
                 LabeledContent("Transcribed in", value: String(format: "%.1f s", r.secondsTaken))
             }
-            NavigationLink { NotesView(title: title, notes: r.notes) } label: {
-                LabeledContent("All notes", value: "\(r.noteCount)")
+            NavigationLink { NotesView(title: title, notes: notes) } label: {
+                LabeledContent("All notes", value: "\(notes.count)")
             }
         }
     }
@@ -204,10 +262,8 @@ struct BreakdownView: View {
 
     /// Where it is in the attempt, or in the reference (in brackets) when nothing was played.
     private func time(_ row: Row) -> String {
-        row.stuTime.map(precise) ?? "(\(precise(row.refTime ?? 0)))"
+        row.stuTime.map(preciseClock) ?? "(\(preciseClock(row.refTime ?? 0)))"
     }
-
-    private func precise(_ s: Double) -> String { String(format: "%d:%04.1f", Int(s) / 60, s.truncatingRemainder(dividingBy: 60)) }
 
     @ViewBuilder private func note(_ n: RowNote) -> some View {
         switch n.label {
