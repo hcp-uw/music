@@ -14,6 +14,13 @@ Student notes with no reference counterpart are "extra". The score is the share 
 reference notes that were correct. By default an octave match counts as correct.
 Extra notes are reported but never lower the score, because the transcriber's
 most common mistake is inventing a quiet extra note.
+
+Quiet notes are dropped before any of this, with a separate cut-off for each side.
+"Loudness" is how strongly the transcriber detected a note, and a faintly detected
+note is a coin flip: found in one recording of a piece and not in another, even
+when both players pressed the same keys. So the reference is held to a higher
+cut-off (only notes we are fairly sure are there are scored), while the student's
+cut-off stays low (a faint note still counts as played).
 """
 
 from dataclasses import dataclass
@@ -63,8 +70,9 @@ class Comparison:
     reached_note: int            # the last reference note the student got to (1-based), 0 if none
     shift: int                   # semitones the student was above the reference; 0 if none detected
     octave_counts_as_correct: bool
-    min_loudness: float
+    min_loudness: float          # student notes quieter than this were ignored
     rows: list[Row]
+    reference_min_loudness: float = 0.0   # reference notes quieter than this were ignored
 
 
 def group_events(notes: list[Note], min_loudness: float) -> list[Event]:
@@ -180,9 +188,11 @@ def align(ref: list[Event], stu: list[Event]) -> list[tuple[int | None, int | No
 
 
 def compare(reference: list[Note], student: list[Note], min_loudness: float = 0.3,
-            octave_counts_as_correct: bool = True) -> Comparison:
+            octave_counts_as_correct: bool = True, reference_min_loudness: float | None = None) -> Comparison:
     """Score a student's notes against a reference. Both are transcription.Note lists."""
-    ref = group_events(reference, min_loudness)
+    if reference_min_loudness is None:
+        reference_min_loudness = min_loudness
+    ref = group_events(reference, reference_min_loudness)
     stu = group_events(student, min_loudness)
     shift = detect_shift(ref, stu)
     if shift:
@@ -220,4 +230,4 @@ def compare(reference: list[Note], student: list[Note], min_loudness: float = 0.
     good = counts["correct"] + (counts["octave"] if octave_counts_as_correct else 0)
     score = good / reference_notes if reference_notes else 0.0
     return Comparison(score, counts, reference_notes, student_notes, reached, shift,
-                      octave_counts_as_correct, min_loudness, rows)
+                      octave_counts_as_correct, min_loudness, rows, reference_min_loudness)

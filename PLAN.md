@@ -60,6 +60,16 @@ Decided 28 December 2026, replacing one straight line through the whole take. Se
 - The short lines use the median of the slopes between every pair of points, so one stray neighbour cannot tilt them. This matters most at the start and end of a take, where a note has neighbours on one side only.
 - This is the groundwork for the later "you slowed down in bars 9 to 12" feature: the local speeds are already a tempo curve over the take.
 
+## Which notes are scored
+
+Decided 28 December 2026. See CHANGES.md for the numbers behind it.
+
+- Basic Pitch gives every note a "loudness" from 0 to 1. It is how strongly the note was detected, not how loud it sounds: in the Liebeslied reference half of all notes read below 0.45.
+- A faintly detected note is unreliable. It turns up in one recording of a piece and not in another even when both players pressed the same keys. In the Liebeslied pair, reference notes reading 0.30 to 0.35 had no counterpart in the attempt 51% of the time; notes reading 0.50 or more, 4% of the time.
+- So the two recordings have separate cut-offs. **Reference notes below 0.40 are not scored** (we only hold the player to notes we are fairly sure are in the piece). **The attempt's notes count down to 0.30** (a faint note still counts as played). Both can be changed in Advanced settings.
+- Raising one cut-off for both sides was tried and does not help: the same coin flip just moves to the new cut-off.
+- The cost: quiet notes in the reference (soft inner voices, gentle accompaniment) are not checked. At 0.40 that is 29% of the notes in the Liebeslied reference. A player who left them out would not lose points.
+
 ## Post-MVP features (P1 to P4)
 
 We build these if there is time. The priority numbers are placeholders; the order is not set yet.
@@ -95,7 +105,8 @@ The seams between features are data formats. Agree on these first so every part 
 - **The timing window is a fixed 4 seconds.** A bar or two is the natural scale for judging rhythm, but nothing in the audio tells us where the bars are, and finding beats automatically is unreliable on expressive piano. Four seconds stands in for one or two bars at ordinary tempos. Possible refinement: scale the window by how fast the reference's notes come. Tune on real recordings first.
 - **Small changes of speed are forgiven.** The tempo score gives full marks within 5% of the reference speed, so a take that drifts from 10% slow to 10% fast still scores about 97% on tempo. The results page does say in words that the player sped up. Tighten the 5% if this turns out too lenient.
 - **The overall tempo figure can mislead on an unsteady take.** "12% slower than the reference" still comes from one line through the whole take. It is only shown, not scored.
-- **The note score looks too low on dense pieces.** Seen on the first long real piece (Liebeslied, about 2,600 notes in 4.5 minutes, 28 Dec 2026): a good attempt scored 67% on notes, with 618 "missed" notes next to 538 "extra" ones. That pattern suggests the two transcriptions disagree about which notes are in a chord, rather than the player missing a quarter of the piece. Needs a test piece whose true notes we know.
+- **The note score is still held down by the transcriber.** With the reference cut-off at 0.40 a good attempt at a dense piece scores 79% on notes, not the 95% or so a listener would give it. What is left: faint notes just above the cut-off, overtones reported as separate notes (a third of the unmatched notes sit exactly an octave, or an octave and a fifth, above another note struck at the same moment), and chords split differently in the two recordings. Ideas not tried yet: count each reference note in proportion to its loudness instead of a hard cut-off; drop likely overtone ghosts; match notes by time and pitch instead of by chord.
+- **"Extra" counts look alarming.** Faint notes in the attempt whose reference counterpart is below the cut-off are now listed as extra (882 on the Liebeslied attempt). They do not lower the score, but the results page shows the count without saying so.
 - **Timing tolerance defaults to 150 ms.** The user can change it in Advanced settings (50 to 2000 ms). Below about 100 ms it measures the transcriber's own timing jitter rather than the player.
 - **No sign-in yet.** Everyone who can reach the running site shares one set of projects. It must not go on the public internet until sign-in is built.
 - **Scores are remembered only while the site is running.** After a restart, opening a project works out every attempt's score again. That is quick for short pieces (about half a second for a 1000-note take) but will be slow for a project with many long attempts. Likely fix: save the scores next to the attempt and throw them away when the settings or the scoring change.

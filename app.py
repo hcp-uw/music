@@ -129,7 +129,7 @@ def create_app(data_dir: Path | None = None, transcribe_fn=transcribe, secret: s
         if key in cache:
             cache.move_to_end(key)
             return cache[key]
-        c = compare(reference.notes, attempt_recording.notes, s.min_loudness, s.octave_ok)
+        c = compare(reference.notes, attempt_recording.notes, s.min_loudness, s.octave_ok, s.reference_min_loudness)
         t = measure_timing(c, s.rhythm_tolerance)
         score, parts, fell_back = final_score(c, t, s)
         cache[key] = Result(c, t, score, parts, fell_back)
@@ -307,6 +307,7 @@ def create_app(data_dir: Path | None = None, transcribe_fn=transcribe, secret: s
                 "octave_ok": "octave_ok" in form,
                 "rhythm_tolerance_ms": form.get("rhythm_tolerance_ms"),
                 "min_loudness": form.get("min_loudness"),
+                "reference_min_loudness": form.get("reference_min_loudness"),
             }
         )
         session["settings"] = s.to_dict()

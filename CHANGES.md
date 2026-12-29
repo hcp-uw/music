@@ -2,6 +2,63 @@
 
 What changed in how the tool behaves, newest first, with the reason and what it did to real results. Decisions and open questions live in [PLAN.md](PLAN.md).
 
+## 28 December 2026: faint reference notes are not scored
+
+### What was wrong
+
+A good attempt at a dense piece (Liebeslied) scored 67% on notes. Looking at the mistakes:
+
+- Neighbouring notes were almost never confused: 5 of the 241 "wrong" notes were one key away. Most (193) were a third, fourth, fifth or sixth away, that is, another note of the same chord or an overtone.
+- Whether a reference note had a counterpart in the attempt depended on how strongly Basic Pitch had detected it:
+
+| "Loudness" of the reference note | Notes | No counterpart in the attempt |
+|---|---|---|
+| 0.30 to 0.35 | 286 | 51% |
+| 0.35 to 0.40 | 463 | 38% |
+| 0.40 to 0.50 | 945 | 14% |
+| 0.50 and up | 933 | 4% |
+
+Clearly detected notes matched 96% of the time. Faintly detected ones were a coin flip, and every lost flip counted against the player.
+
+### What changed
+
+- The reference recording has its own cut-off: **reference notes with loudness below 0.40 are not scored.** The attempt's cut-off stays at 0.30, so a faintly detected note still counts as played.
+- Advanced settings has a slider for each. The old single setting is now the attempt's cut-off.
+- `scripts/compare.py` has `--reference-min-loudness` (default 0.4).
+
+Code: `comparison.py` (`compare` takes `reference_min_loudness`), `scoring.py` (the setting), `app.py`, `templates/settings.html`, `scripts/compare.py`.
+
+### What it did to scores
+
+| Attempt | | Before | After |
+|---|---|---|---|
+| Project Two (Liebeslied), Attempt #1 | final | 82% | 85% |
+| | notes | 67% (1768 of 2627) | 79% (1482 of 1878) |
+| | rhythm | 85% | 85% |
+| Let It Be, Attempt #1 (a weaker, different take) | final | 39% | 44% |
+| | notes | 40% (174 of 437) | 46% (156 of 342) |
+| | rhythm | 30% | 37% |
+| Let It Be, Attempt #2 (the reference's own MIDI) | final | 100% | 100% |
+
+Rhythm moves a little because fewer notes are matched, so fewer are timed.
+
+Other cut-offs tried on the Liebeslied attempt, with the attempt's cut-off at 0.30:
+
+| Reference cut-off | Reference notes no longer scored | Notes score |
+|---|---|---|
+| 0.30 (as before) | none | 67% |
+| 0.40 (chosen) | 749 (29%) | 79% |
+| 0.45 | 1,247 (47%) | 86% |
+| 0.50 | 1,694 (64%) | 92% |
+
+Raising the cut-off to 0.40 on both sides gave only 70%.
+
+### Cost and side effects
+
+- Quiet notes in the reference are no longer checked. A player who left out a soft inner voice would not lose points for it.
+- The "extra" count on the results page goes up (538 to 882 on the Liebeslied attempt), because the attempt's faint notes no longer have a scored counterpart. Extra notes never lower the score.
+- No new automated tests were written for this. The existing tests pass unchanged.
+
 ## 28 December 2026: rhythm and tempo are measured around each note
 
 ### What was wrong

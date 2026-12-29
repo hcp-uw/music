@@ -49,7 +49,7 @@ Prints every note found and writes a `.mid` file next to the recording.
 .venv/bin/python scripts/compare.py reference.m4a student.m4a
 ```
 
-Prints the score, the counts, and a note-by-note breakdown. `--min-loudness`, `--strict-octave`, `--rhythm-tolerance-ms` and `--score` match the website settings; `--rows` sets how many lines of the breakdown are printed. The command line does not save anything.
+Prints the score, the counts, and a note-by-note breakdown. `--min-loudness`, `--reference-min-loudness`, `--strict-octave`, `--rhythm-tolerance-ms` and `--score` match the website settings; `--rows` sets how many lines of the breakdown are printed. The command line does not save anything.
 
 ## Tests
 

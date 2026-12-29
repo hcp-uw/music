@@ -1,7 +1,7 @@
 """Compare a student's recording to a reference recording, note by note.
 
 Usage:
-    .venv/bin/python scripts/compare.py reference.m4a student.m4a [--min-loudness 0.3] [--strict-octave]
+    .venv/bin/python scripts/compare.py reference.m4a student.m4a [--min-loudness 0.3] [--reference-min-loudness 0.4] [--strict-octave]
 
 Both recordings are transcribed with Basic Pitch first (silence trimmed), then the
 note lists are lined up and scored. See comparison.py for what the labels mean.
@@ -24,7 +24,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("reference", type=Path)
     ap.add_argument("student", type=Path)
-    ap.add_argument("--min-loudness", type=float, default=0.3, help="ignore notes quieter than this (0 to 1)")
+    ap.add_argument("--min-loudness", type=float, default=0.3, help="ignore the student's notes quieter than this (0 to 1)")
+    ap.add_argument("--reference-min-loudness", type=float, default=0.4, help="do not score reference notes quieter than this (0 to 1)")
     ap.add_argument("--strict-octave", action="store_true", help="count a right note in the wrong octave as wrong")
     ap.add_argument("--rhythm-tolerance-ms", type=int, default=150, help="how far from where the notes around it say it should be still counts as on time")
     ap.add_argument("--score", default="notes,rhythm,tempo", help="which metrics make the final score: any of notes,rhythm,tempo")
@@ -32,13 +33,13 @@ def main() -> None:
     args = ap.parse_args()
     chosen = {x.strip() for x in args.score.split(",")}
     settings = Settings(include_notes="notes" in chosen, include_rhythm="rhythm" in chosen, include_tempo="tempo" in chosen,
-                        rhythm_tolerance_ms=args.rhythm_tolerance_ms, min_loudness=args.min_loudness,
+                        rhythm_tolerance_ms=args.rhythm_tolerance_ms, min_loudness=args.min_loudness, reference_min_loudness=args.reference_min_loudness,
                         octave_ok=not args.strict_octave)
 
     tmp = Path(tempfile.mkdtemp())
     ref = transcribe(args.reference, tmp / "reference.mid")
     stu = transcribe(args.student, tmp / "student.mid")
-    c = compare(ref.notes, stu.notes, settings.min_loudness, settings.octave_ok)
+    c = compare(ref.notes, stu.notes, settings.min_loudness, settings.octave_ok, settings.reference_min_loudness)
 
     print(f"NOTES {100 * c.score:.0f}%   ({c.counts['correct'] + (c.counts['octave'] if c.octave_counts_as_correct else 0)}"
           f" of {c.reference_notes} reference notes)")

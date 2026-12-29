@@ -27,7 +27,11 @@
 
   <fieldset>
     <legend>Notes</legend>
-    <label for="min_loudness">Ignore notes quieter than <span id="ml_value">{{ "%.2f" | format(s.min_loudness) }}</span> <small>(0 keeps every note, higher drops more quiet notes)</small></label>
+    <p class="lead">"Loudness" here is how clearly a note was detected in the recording, from 0 to 1. Faintly detected notes are unreliable: they can show up in one recording of a piece and not in another.</p>
+    <label for="reference_min_loudness">Do not score reference notes fainter than <span id="rml_value">{{ "%.2f" | format(s.reference_min_loudness) }}</span> <small>(default 0.40; lower scores more of the quiet notes but is harsher on good playing)</small></label>
+    <input id="reference_min_loudness" name="reference_min_loudness" type="range" min="0" max="1" step="0.05" value="{{ s.reference_min_loudness }}"
+           oninput="document.getElementById('rml_value').textContent = Number(this.value).toFixed(2)">
+    <label for="min_loudness">Ignore your notes fainter than <span id="ml_value">{{ "%.2f" | format(s.min_loudness) }}</span> <small>(default 0.30; 0 keeps every note)</small></label>
     <input id="min_loudness" name="min_loudness" type="range" min="0" max="1" step="0.05" value="{{ s.min_loudness }}"
            oninput="document.getElementById('ml_value').textContent = Number(this.value).toFixed(2)">
     <label class="check"><input name="octave_ok" type="checkbox" {% if s.octave_ok %}checked{% endif %}> Count a right note played in the wrong octave as correct</label>

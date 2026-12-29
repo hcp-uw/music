@@ -24,7 +24,8 @@ class Settings:
     include_rhythm: bool = True
     include_tempo: bool = True
     rhythm_tolerance_ms: int = 150   # how far from its local line (see timing.py) a note may be and still count as on time
-    min_loudness: float = 0.3        # notes quieter than this are ignored on both sides
+    min_loudness: float = 0.3        # the student's notes quieter than this are ignored
+    reference_min_loudness: float = 0.4   # reference notes quieter than this are not scored (see comparison.py)
     octave_ok: bool = True           # a right note in the wrong octave counts as correct
 
     @classmethod
@@ -40,6 +41,10 @@ class Settings:
             pass
         try:
             s.min_loudness = float(min(1.0, max(0.0, float(d.get("min_loudness", s.min_loudness)))))
+        except (TypeError, ValueError):
+            pass
+        try:
+            s.reference_min_loudness = float(min(1.0, max(0.0, float(d.get("reference_min_loudness", s.reference_min_loudness)))))
         except (TypeError, ValueError):
             pass
         return s
@@ -61,7 +66,7 @@ class Settings:
     def summary(self) -> str:
         counted = [n for n, on in (("notes", self.include_notes), ("rhythm", self.include_rhythm), ("tempo", self.include_tempo)) if on]
         return (f"final score from {' + '.join(counted) if counted else 'notes (nothing selected)'} · "
-                f"rhythm tolerance {self.rhythm_tolerance_ms} ms · notes quieter than {self.min_loudness:.2f} ignored · "
+                f"rhythm tolerance {self.rhythm_tolerance_ms} ms · your notes quieter than {self.min_loudness:.2f} and reference notes quieter than {self.reference_min_loudness:.2f} ignored · "
                 f"wrong octave {'counts as correct' if self.octave_ok else 'counts as wrong'}")
 
 
