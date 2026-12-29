@@ -65,5 +65,7 @@ Prints the score, the counts, and a note-by-note breakdown. `--min-loudness`, `-
 - `scoring.py` holds the user settings, turns tempo into a 0 to 100 score, and averages the chosen metrics into the final score.
 - `storage.py` saves projects, attempts and recordings, and checks that each one belongs to the user asking for it.
 - `app.py` and `templates/` are the website.
+- `ios/` is the iPhone app: open `ios/MusicTool.xcodeproj` in Xcode. See [IOS_PLAN.md](IOS_PLAN.md).
 - `scripts/transcribe.py` and `scripts/compare.py` are the command line versions.
+- `scripts/export_fixtures.py` writes the expected results that the iOS app's tests are compared against (see [IOS_PLAN.md](IOS_PLAN.md)).
 - `tests/` has unit tests for silence trimming, the comparison, timing, scoring, storage and the website. The website tests use a stand-in for Basic Pitch, so they need no audio.

@@ -6,4 +6,12 @@ __pycache__/
 .venv/
 uploads/
 .flask_secret
-data/
+/data/
+
+# iOS app
+ios/**/.build/
+ios/**/.swiftpm/
+ios/**/DerivedData/
+xcuserdata/
+# Notes from your own recordings, written by scripts/export_fixtures.py
+ios/MusicEngine/Tests/MusicEngineTests/Fixtures/saved-*.json
